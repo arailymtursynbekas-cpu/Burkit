@@ -403,13 +403,10 @@ export default function App() {
               </div>
             </section>
 
-            {/* 3. ФОРМУЛЫ БҮРКІТ (2 ВИДА: КІШІ ДОСТАР И ҮЛКЕН ДОСТАР) */}
-            <FormulasSection lang={lang} />
-
-            {/* 4. FULL-WIDTH INTERACTIVE MAIN ABACUS */}
+            {/* 3. FULL-WIDTH INTERACTIVE MAIN ABACUS */}
             <section
               id="abacus"
-              className="border-t border-slate-200 bg-[#F7F8FA] py-20"
+              className="border-t border-slate-200 bg-white py-20"
             >
               <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
                 <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
@@ -606,6 +603,9 @@ export default function App() {
                 </div>
               </div>
             </section>
+
+            {/* 6. ФОРМУЛЫ БҮРКІТ — САМАЯ НИЖНЯЯ СЕКЦИЯ */}
+            <FormulasSection lang={lang} />
           </>
         )}
       </main>
