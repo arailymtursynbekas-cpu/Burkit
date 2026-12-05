@@ -4,37 +4,24 @@
  */
 
 import { useState } from 'react';
-import {
-  ArrowRight,
-  BookOpenCheck,
-  ChevronDown,
-  ExternalLink,
-  MapPin,
-  MessageCircle,
-} from 'lucide-react';
+import { ArrowRight, BookOpenCheck, ChevronDown } from 'lucide-react';
 import { ActiveView, Navbar } from './components/Navbar';
 import { ResilientImage } from './components/ResilientImage';
 import { InteractiveAbacus } from './components/InteractiveAbacus';
+import { FormulasSection } from './components/FormulasSection';
 import { MentalTrainingTab } from './components/MentalTrainingTab';
-import { BookingPrefill, BookingSection } from './components/BookingSection';
 import {
-  BRANCHES,
   FAQS,
-  INSTAGRAM_HANDLE,
-  INSTAGRAM_URL,
   Lang,
   MEDIA_ASSETS,
+  MENTAL_BENEFITS,
   TEAM,
-  buildWhatsAppUrl,
 } from './data/centerData';
 
 export default function App() {
   const [lang, setLang] = useState<Lang>('ru');
   const [activeView, setActiveView] = useState<ActiveView>('info');
   const [openFaqId, setOpenFaqId] = useState<string>('f1');
-  const [bookingPrefill, setBookingPrefill] = useState<
-    BookingPrefill | undefined
-  >(undefined);
 
   const navigateToSection = (sectionId: string) => {
     setActiveView('info');
@@ -55,12 +42,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const quickHeroWhatsApp = buildWhatsAppUrl(
-    lang === 'ru'
-      ? 'Здравствуйте! Хочу записать ребёнка на ментальную арифметику в БҮРКІТ оқу орталығы (Тараз).'
-      : 'Сәлеметсіз бе! Баламды БҮРКІТ оқу орталығына менталды арифметикаға жазғым келеді (Тараз).'
-  );
-
   return (
     <div id="top" className="min-h-screen bg-[#F7F8FA] text-[#0F172A]">
       <Navbar
@@ -70,31 +51,21 @@ export default function App() {
         onNavigateSection={navigateToSection}
       />
 
-      {/* Shared Language & Context Bar */}
+      {/* Educational Workspace Context & Language Switcher Bar */}
       <div className="border-b border-slate-200/70 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
             <span>
               {lang === 'ru'
-                ? 'Ментальная арифметика · г. Тараз (1 мкрн и 15 мкрн)'
-                : 'Менталды арифметика · Тараз қ. (1 және 15-шағын аудан)'}
+                ? 'Учебная платформа БҮРКІТ · Ментальная арифметика'
+                : 'БҮРКІТ оқу платформасы · Менталды арифметика'}
             </span>
-            <span aria-hidden="true">·</span>
-            <a
-              href={INSTAGRAM_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[#0D2B4E] hover:text-[#D97706] transition-colors"
-            >
-              {INSTAGRAM_HANDLE}
-            </a>
           </div>
 
           <div className="flex items-center gap-3">
-            {/* View Tab Switcher (О ментальной арифметике / Обучение 20 заданий) */}
             <div
               role="tablist"
-              aria-label={lang === 'ru' ? 'Разделы сайта' : 'Сайт бөлімдері'}
+              aria-label={lang === 'ru' ? 'Разделы обучения' : 'Оқу бөлімдері'}
               className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5"
             >
               <button
@@ -108,7 +79,7 @@ export default function App() {
                     : 'text-slate-600 hover:text-[#0D2B4E]'
                 }`}
               >
-                {lang === 'ru' ? 'О центре' : 'Орталық'}
+                {lang === 'ru' ? 'Теория и абакус' : 'Теория және абакус'}
               </button>
               <button
                 type="button"
@@ -162,14 +133,10 @@ export default function App() {
           <MentalTrainingTab
             lang={lang}
             onBackToInfo={() => setActiveView('info')}
-            onBookTrial={(note) => {
-              setBookingPrefill({ note });
-              navigateToSection('booking');
-            }}
           />
         ) : (
           <>
-            {/* 1. HERO SECTION (ONLY MENTAL ARITHMETIC) */}
+            {/* 1. HERO SECTION */}
             <section className="border-b border-slate-200 bg-white">
               <div className="mx-auto max-w-6xl px-4 pt-10 pb-14 sm:px-6 lg:px-8 lg:pt-14 lg:pb-16">
                 <div className="grid gap-10 lg:grid-cols-12 lg:items-stretch">
@@ -177,18 +144,18 @@ export default function App() {
                     <div>
                       <p className="text-sm font-semibold text-[#D97706]">
                         {lang === 'ru'
-                          ? 'БҮРКІТ оқу орталығы · Школа ментальной арифметики'
-                          : 'БҮРКІТ оқу орталығы · Менталды арифметика мектебі'}
+                          ? 'БҮРКІТ оқу орталығы · Тренажёр для учеников'
+                          : 'БҮРКІТ оқу орталығы · Оқушыларға арналған жаттықтырушы'}
                       </p>
                       <h1 className="mt-3 font-serif text-[clamp(2.25rem,4vw,3.75rem)] font-bold leading-[1.08] tracking-tight text-[#0D2B4E]">
                         {lang === 'ru'
-                          ? 'Ментальная арифметика на абакусе для школьников'
-                          : 'Оқушыларға арналған абакуспен менталды арифметика'}
+                          ? 'Обучение ментальной арифметике и счёту на абакусе'
+                          : 'Менталды арифметика мен абакуста есептеуді үйрену'}
                       </h1>
                       <p className="mt-5 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
                         {lang === 'ru'
-                          ? 'Более 7 лет обучаем детей в Таразе счёту на абакусе, который развивает оба полушария мозга, память и концентрацию, помогая легко и быстро считать ментально в уме.'
-                          : 'Тараз қаласында 7 жылдан астам уақыт бойы балаларды абакуспен есептеуге үйретіп келеміз — бұл әдістеме мидың екі жартышарын дамытып, ойша жылдам есептеуге көмектеседі.'}
+                          ? 'Учебная среда для наших учеников: изучайте пользу и принцип работы соробана, тренируйтесь на полноразмерном абакусе и решайте простые однозначные примеры без формул с мгновенной проверкой ответа.'
+                          : 'Оқушыларымызға арналған оқу ортасы: соробан әдістемесінің пайдасымен танысып, толық абакуста жаттығыңыз және формуласыз қарапайым бір таңбалы мысалдарды лезде тексерумен шешіңіз.'}
                       </p>
                     </div>
 
@@ -206,19 +173,18 @@ export default function App() {
                         </span>
                       </button>
 
-                      <a
-                        href={quickHeroWhatsApp}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3.5 text-sm font-semibold text-[#0D2B4E] transition-colors duration-150 hover:border-[#0D2B4E] hover:bg-slate-50 whitespace-nowrap shrink-0"
+                      <button
+                        type="button"
+                        onClick={() => navigateToSection('abacus')}
+                        className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3.5 text-sm font-semibold text-[#0D2B4E] transition-colors duration-150 hover:border-[#0D2B4E] hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        <MessageCircle className="h-4 w-4 text-[#16A34A]" />
                         <span>
                           {lang === 'ru'
-                            ? 'Записаться в WhatsApp'
-                            : 'WhatsApp-қа жазылу'}
+                            ? 'Тренироваться на абакусе'
+                            : 'Абакуста жаттығу'}
                         </span>
-                      </a>
+                        <ArrowRight className="h-4 w-4" />
+                      </button>
                     </div>
                   </div>
 
@@ -258,8 +224,8 @@ export default function App() {
                     </div>
                     <div className="mt-1 text-xs text-slate-600 sm:text-sm">
                       {lang === 'ru'
-                        ? 'опыта в ментальной арифметике'
-                        : 'менталды арифметика тәжірибесі'}
+                        ? 'практики обучения детей ментальному счёту'
+                        : 'балаларды менталды есептеуге оқыту тәжірибесі'}
                     </div>
                   </div>
                   <div className="p-5">
@@ -268,8 +234,8 @@ export default function App() {
                     </div>
                     <div className="mt-1 text-xs text-slate-600 sm:text-sm">
                       {lang === 'ru'
-                        ? 'учеников освоили устный счёт'
-                        : 'оқушы ойша есептеуді меңгерді'}
+                        ? 'учеников освоили устный счёт на абакусе'
+                        : 'оқушы абакуста ойша есептеуді меңгерді'}
                     </div>
                   </div>
                   <div className="p-5">
@@ -278,134 +244,212 @@ export default function App() {
                     </div>
                     <div className="mt-1 text-xs text-slate-600 sm:text-sm">
                       {lang === 'ru'
-                        ? 'чемпионов по ментальной арифметике'
-                        : 'менталды арифметика чемпиондары'}
+                        ? 'чемпионов олимпиад по ментальной арифметике'
+                        : 'менталды арифметика олимпиада чемпиондары'}
                     </div>
                   </div>
                   <div className="p-5">
                     <div className="font-mono text-2xl font-semibold text-[#0D2B4E] tabular-nums sm:text-3xl">
-                      2 {lang === 'ru' ? 'филиала' : 'филиал'}
+                      0–9
                     </div>
                     <div className="mt-1 text-xs text-slate-600 sm:text-sm">
                       {lang === 'ru'
-                        ? '1 мкрн (Жуанышева, 53) и 15 мкрн (Аль-Фараби, 42а)'
-                        : '1-ш/а (Жуанышев, 53) және 15-ш/а (Әл-Фараби, 42а)'}
+                        ? 'базовые примеры без формул для уверенного старта'
+                        : 'сенімді бастауға арналған формуласыз мысалдар'}
                     </div>
                   </div>
                 </div>
               </div>
             </section>
 
-            {/* 2. О МЕНТАЛЬНОЙ АРИФМЕТИКЕ И МЕТОДИКЕ АБАКУС */}
-            <section id="about" className="py-20">
+            {/* 2. ПОЛЬЗА МЕНТАЛЬНОЙ АРИФМЕТИКИ */}
+            <section id="benefits" className="py-20">
               <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-                <div className="grid gap-10 lg:grid-cols-12 lg:items-start">
-                  <div className="lg:col-span-5">
-                    <div className="flex items-center gap-5">
-                      <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white p-2">
-                        <ResilientImage
-                          src={MEDIA_ASSETS.logo}
-                          alt="Логотип БҮРКІТ оқу орталығы"
-                          className="h-full w-full object-contain"
-                        />
-                      </div>
-                      <div>
-                        <p className="text-xs font-medium text-[#D97706]">
-                          {lang === 'ru'
-                            ? 'Методика абакус'
-                            : 'Абакус әдістемесі'}
-                        </p>
-                        <h2 className="mt-1 font-serif text-3xl font-bold tracking-tight text-[#0F172A]">
-                          {lang === 'ru'
-                            ? 'Как абакус учит быстро считать в уме'
-                            : 'Абакус ойша жылдам есептеуді қалай дамытады'}
-                        </h2>
-                      </div>
-                    </div>
-
-                    <p className="mt-5 text-base leading-relaxed text-slate-600">
+                <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
+                  <div className="lg:col-span-7">
+                    <p className="text-xs font-medium text-[#D97706]">
                       {lang === 'ru'
-                        ? 'Методика счёта на абакусе в БҮРКІТ оқу орталығы развивает концентрацию, фотографическую память и скорость мышления ребёнка. Начинающие ученики стартуют с однозначных примеров, а затем переходят к быстрому ментальному счёту в уме без калькулятора.'
-                        : 'БҮРКІТ оқу орталығындағы абакус әдістемесі баланың зейінін, есте сақтауын және ойлау жылдамдығын дамытады. Бастауыш оқушылар бір таңбалы мысалдардан бастап, кейін калькуляторсыз ойша жылдам есептеуге көшеді.'}
+                        ? 'Почему это важно для развития ребёнка'
+                        : 'Баланың дамуы үшін неге маңызды'}
                     </p>
-
-                    <div className="mt-6">
-                      <button
-                        type="button"
-                        onClick={openTrainingTab}
-                        className="inline-flex items-center gap-2 rounded-lg bg-[#0D2B4E] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#091E37] cursor-pointer"
-                      >
-                        <span>
-                          {lang === 'ru'
-                            ? 'Перейти во вкладку «Обучение» (20 примеров)'
-                            : '«Оқыту» бөліміне өту (20 мысал)'}
-                        </span>
-                        <ArrowRight className="h-4 w-4" />
-                      </button>
-                    </div>
+                    <h2 className="mt-2 font-serif text-3xl font-bold tracking-tight text-[#0F172A] sm:text-4xl">
+                      {lang === 'ru'
+                        ? 'Польза ментальной арифметики для мозга, памяти и учёбы'
+                        : 'Менталды арифметиканың ми, есте сақтау және оқу үшін пайдасы'}
+                    </h2>
+                    <p className="mt-4 text-base leading-relaxed text-slate-600">
+                      {lang === 'ru'
+                        ? 'Ментальная арифметика — это не просто быстрый счёт. Занятия на абакусе тренируют нейропластичность детского мозга в самый активный период роста (от 5 до 14 лет), помогая ребёнку легче справляться с любыми школьными предметами.'
+                        : 'Менталды арифметика — тек жылдам санау емес. Абакустағы жаттығулар 5 пен 14 жас аралығындағы бала миының нейропластикасын дамытып, барлық мектеп пәндерін жеңіл меңгеруге көмектеседі.'}
+                    </p>
                   </div>
 
-                  <div className="lg:col-span-7 grid gap-5 sm:grid-cols-3">
-                    <div className="rounded-xl border border-slate-200 bg-white p-5">
-                      <div className="font-mono text-xs font-semibold text-[#D97706]">
-                        01
-                      </div>
-                      <h3 className="mt-2 text-base font-bold text-[#0D2B4E]">
-                        {lang === 'ru'
-                          ? 'Косточки абакуса'
-                          : 'Абакус тастары'}
-                      </h3>
-                      <p className="mt-2 text-sm text-slate-600">
-                        {lang === 'ru'
-                          ? 'Ребёнок работает двумя руками, передвигая верхние и нижние косточки на однозначных примерах.'
-                          : 'Бала екі қолмен жұмыс істеп, бір таңбалы мысалдарда үстіңгі және астыңғы тастарды жылжытады.'}
-                      </p>
+                  <div className="lg:col-span-5 flex items-center gap-5 rounded-2xl border border-slate-200 bg-white p-6">
+                    <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5">
+                      <ResilientImage
+                        src={MEDIA_ASSETS.logo}
+                        alt="Логотип БҮРКІТ оқу орталығы"
+                        className="h-full w-full object-contain"
+                      />
                     </div>
-                    <div className="rounded-xl border border-slate-200 bg-white p-5">
-                      <div className="font-mono text-xs font-semibold text-[#D97706]">
-                        02
+                    <div>
+                      <div className="font-serif text-lg font-bold text-[#0D2B4E]">
+                        {lang === 'ru'
+                          ? 'От абакуса — к счёту в уме'
+                          : 'Абакустан — ойша есептеуге'}
                       </div>
-                      <h3 className="mt-2 text-base font-bold text-[#0D2B4E]">
+                      <p className="mt-1 text-sm text-slate-600">
                         {lang === 'ru'
-                          ? 'Ментальный образ'
-                          : 'Ойша бейне'}
-                      </h3>
-                      <p className="mt-2 text-sm text-slate-600">
-                        {lang === 'ru'
-                          ? 'Ученик запоминает положение косточек и начинает представлять абакус в воображении, решая примеры в уме.'
-                          : 'Оқушы тастардың орналасуын есте сақтап, абакусты қиялында елестету арқылы ойша есептейді.'}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-slate-200 bg-white p-5">
-                      <div className="font-mono text-xs font-semibold text-[#D97706]">
-                        03
-                      </div>
-                      <h3 className="mt-2 text-base font-bold text-[#0D2B4E]">
-                        {lang === 'ru'
-                          ? 'Скорость и точность'
-                          : 'Жылдамдық пен дәлдік'}
-                      </h3>
-                      <p className="mt-2 text-sm text-slate-600">
-                        {lang === 'ru'
-                          ? 'Системный тренаж доводит устный счёт до автоматизма, формируя уверенность в школе и на турнирах.'
-                          : 'Жүйелі жаттығу ойша есептеуді автоматтандырып, мектеп пен олимпиадаларда жоғары нәтиже береді.'}
+                          ? 'Сначала косточки двигаются руками, затем формируется ментальный образ соробана в воображении.'
+                          : 'Алдымен тастар қолмен жылжиды, кейін соробан бейнесі қиялда қалыптасады.'}
                       </p>
                     </div>
                   </div>
                 </div>
 
-                {/* Full-Width 13-Rod Soroban Interactive Trainer */}
-                <div className="mt-10">
-                  <InteractiveAbacus
-                    lang={lang}
-                    defaultRodCount={13}
-                    defaultUnitMode="center"
-                  />
+                {/* 6 Concrete Benefit Cards */}
+                <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                  {MENTAL_BENEFITS.map((benefit) => (
+                    <article
+                      key={benefit.number}
+                      className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6"
+                    >
+                      <div>
+                        <div className="font-mono text-xs font-semibold text-[#D97706]">
+                          {benefit.number}
+                        </div>
+                        <h3 className="mt-2 text-lg font-bold text-[#0D2B4E]">
+                          {benefit.title[lang]}
+                        </h3>
+                        <p className="mt-1 text-xs font-medium text-slate-500">
+                          {benefit.summary[lang]}
+                        </p>
+                        <p className="mt-3 border-t border-slate-100 pt-3 text-sm leading-relaxed text-slate-600">
+                          {benefit.detail[lang]}
+                        </p>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+
+                {/* Pedagogical Progression Strip */}
+                <div className="mt-10 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
+                    <div>
+                      <div className="text-xs font-medium text-[#D97706]">
+                        {lang === 'ru'
+                          ? 'Как строится обучение'
+                          : 'Оқыту кезеңдері'}
+                      </div>
+                      <h3 className="mt-1 font-serif text-2xl font-bold text-[#0F172A]">
+                        {lang === 'ru'
+                          ? 'Три шага от простых примеров к ментальному счёту'
+                          : 'Қарапайым мысалдардан ойша есептеуге дейінгі үш қадам'}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={openTrainingTab}
+                      className="inline-flex items-center gap-2 rounded-lg bg-[#D97706] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#B45309] whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <span>
+                        {lang === 'ru'
+                          ? 'Попробовать 20 простых заданий'
+                          : '20 қарапайым тапсырманы орындау'}
+                      </span>
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="mt-6 grid gap-6 md:grid-cols-3">
+                    <div>
+                      <div className="text-sm font-bold text-[#0D2B4E]">
+                        {lang === 'ru'
+                          ? '1. Постановка пальцев и счёт без формул'
+                          : '1. Саусақ қою және формуласыз есептеу'}
+                      </div>
+                      <p className="mt-1.5 text-sm text-slate-600">
+                        {lang === 'ru'
+                          ? 'Ученик учится уверенно работать большим и указательным пальцами на однозначных числах от 0 до 9 прямыми движениями косточек.'
+                          : 'Оқушы бас бармақ және сұқ саусақпен 0-ден 9-ға дейінгі бір таңбалы сандарды тастарды тікелей жылжытып есептейді.'}
+                      </p>
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-[#0D2B4E]">
+                        {lang === 'ru'
+                          ? '2. Визуализация абакуса в воображении'
+                          : '2. Абакусты қиялда елестету'}
+                      </div>
+                      <p className="mt-1.5 text-sm text-slate-600">
+                        {lang === 'ru'
+                          ? 'После закрепления движений на реальном соробане ребёнок закрывает глаза и мысленно передвигает косточки на воображаемом абакусе.'
+                          : 'Нақты соробанда қимылдар бекіген соң бала көзін жұмып, қиялындағы абакус тастарын ойша қозғалтады.'}
+                      </p>
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-[#0D2B4E]">
+                        {lang === 'ru'
+                          ? '3. Переход к многозначным числам и скорости'
+                          : '3. Көп таңбалы сандар мен жылдамдыққа көшу'}
+                      </div>
+                      <p className="mt-1.5 text-sm text-slate-600">
+                        {lang === 'ru'
+                          ? 'Когда простые однозначные примеры решаются безошибочно, ученик легко осваивает десятки, сотни и формулы сложения.'
+                          : 'Қарапайым бір таңбалы мысалдар қатесіз шешілгенде оқушы ондықтарды, жүздіктерді және формулаларды оңай меңгереді.'}
+                      </p>
+                    </div>
+                  </div>
                 </div>
               </div>
             </section>
 
-            {/* 3. УСПЕХИ УЧЕНИКОВ И ПЕДАГОГИ ПО МЕНТАЛЬНОЙ АРИФМЕТИКЕ */}
+            {/* 3. ФОРМУЛЫ БҮРКІТ (2 ВИДА: КІШІ ДОСТАР И ҮЛКЕН ДОСТАР) */}
+            <FormulasSection lang={lang} />
+
+            {/* 4. FULL-WIDTH INTERACTIVE MAIN ABACUS */}
+            <section
+              id="abacus"
+              className="border-t border-slate-200 bg-[#F7F8FA] py-20"
+            >
+              <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+                <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+                  <div className="max-w-2xl">
+                    <p className="text-xs font-medium text-[#D97706]">
+                      {lang === 'ru'
+                        ? 'Интерактивный соробан'
+                        : 'Интерактивті соробан'}
+                    </p>
+                    <h2 className="mt-2 font-serif text-3xl font-bold tracking-tight text-[#0F172A] sm:text-4xl">
+                      {lang === 'ru'
+                        ? 'Основной абакус для практики'
+                        : 'Жаттығуға арналған негізгі абакус'}
+                    </h2>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={openTrainingTab}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#0D2B4E] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#091E37] whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <span>
+                      {lang === 'ru'
+                        ? 'Перейти к 20 заданиям'
+                        : '20 тапсырмаға өту'}
+                    </span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <InteractiveAbacus
+                  lang={lang}
+                  defaultRodCount={13}
+                  defaultUnitMode="center"
+                  initialValue={27}
+                />
+              </div>
+            </section>
+
+            {/* 4. УСПЕХИ УЧЕНИКОВ И НАСТАВНИКИ (Мотивация для учеников) */}
             <section
               id="achievements"
               className="bg-[#0D2B4E] py-20 text-white"
@@ -415,20 +459,20 @@ export default function App() {
                   <div className="lg:col-span-7">
                     <p className="text-xs font-medium text-amber-400">
                       {lang === 'ru'
-                        ? 'Результаты по ментальной арифметике'
-                        : 'Менталды арифметика нәтижелері'}
+                        ? 'Результаты наших учеников'
+                        : 'Оқушыларымыздың нәтижелері'}
                     </p>
                     <h2 className="mt-2 font-serif text-3xl font-bold tracking-tight text-white sm:text-4xl">
                       {lang === 'ru'
-                        ? '150 чемпионов и опытные наставники'
-                        : '150 чемпион және тәжірибелі жаттықтырушылар'}
+                        ? '150 чемпионов и опытные наставники БҮРКІТ'
+                        : '150 чемпион және БҮРКІТ-тің тәжірибелі ұстаздары'}
                     </h2>
                   </div>
                   <div className="lg:col-span-5">
                     <p className="text-sm leading-relaxed text-slate-200">
                       {lang === 'ru'
-                        ? 'Ученики БҮРКІТ оқу орталығы побеждают на городских, республиканских и международных олимпиадах по ментальной арифметике, включая FOC Kyrgyzstan.'
-                        : 'БҮРКІТ оқу орталығының шәкірттері менталды арифметикадан қалалық, республикалық және FOC Kyrgyzstan халықаралық олимпиадаларында жеңіске жетіп келеді.'}
+                        ? 'Ежедневная практика от простых однозначных примеров до олимпиадного тайминга приводит учеников к призовым местам на турнирах Казахстана и за рубежом.'
+                        : 'Қарапайым бір таңбалы мысалдардан басталған күнделікті жаттығу оқушыларды Қазақстан және халықаралық турнирлерде жүлделі орындарға жеткізеді.'}
                     </p>
                   </div>
                 </div>
@@ -512,92 +556,7 @@ export default function App() {
               </div>
             </section>
 
-            {/* 4. ФИЛИАЛЫ В ТАРАЗЕ */}
-            <section
-              id="branches"
-              className="border-t border-slate-200 bg-white py-20"
-            >
-              <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-                <div className="max-w-2xl">
-                  <p className="text-xs font-medium text-[#D97706]">
-                    {lang === 'ru' ? 'Филиалы центра' : 'Орталық филиалдары'}
-                  </p>
-                  <h2 className="mt-2 font-serif text-3xl font-bold tracking-tight text-[#0F172A] sm:text-4xl">
-                    {lang === 'ru'
-                      ? '2 филиала в городе Тараз'
-                      : 'Тараз қаласындағы 2 филиал'}
-                  </h2>
-                </div>
-
-                <div className="mt-10 grid gap-6 md:grid-cols-2">
-                  {BRANCHES.map((branch) => {
-                    const branchWa = buildWhatsAppUrl(
-                      lang === 'ru'
-                        ? `Здравствуйте! Хочу записать ребёнка на ментальную арифметику в филиал: ${branch.address.ru}`
-                        : `Сәлеметсіз бе! Баламды менталды арифметикаға мына филиалға жазғым келеді: ${branch.address.kk}`
-                    );
-                    return (
-                      <article
-                        key={branch.id}
-                        className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-[#F7F8FA] p-6 sm:p-8"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
-                            <span className="font-semibold text-[#D97706]">
-                              {branch.name[lang]}
-                            </span>
-                            <span className="font-mono tabular-nums">
-                              {branch.hours[lang]}
-                            </span>
-                          </div>
-
-                          <h3 className="mt-3 flex items-start gap-2.5 text-xl font-bold text-[#0F172A]">
-                            <MapPin className="mt-1 h-5 w-5 shrink-0 text-[#0D2B4E]" />
-                            <span>{branch.address[lang]}</span>
-                          </h3>
-
-                          <p className="mt-4 text-sm leading-relaxed text-slate-600">
-                            {branch.landmark[lang]}
-                          </p>
-                        </div>
-
-                        <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-slate-200 pt-5">
-                          <a
-                            href={branchWa}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0D2B4E] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#091E37] whitespace-nowrap shrink-0"
-                          >
-                            <MessageCircle className="h-4 w-4" />
-                            <span>
-                              {lang === 'ru'
-                                ? 'Написать в WhatsApp'
-                                : 'WhatsApp-қа жазу'}
-                            </span>
-                          </a>
-
-                          <a
-                            href={branch.mapUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:border-[#0D2B4E] hover:text-[#0D2B4E] whitespace-nowrap shrink-0"
-                          >
-                            <span>
-                              {lang === 'ru'
-                                ? 'Открыть в 2GIS'
-                                : '2GIS-тен көру'}
-                            </span>
-                            <ExternalLink className="h-3.5 w-3.5" />
-                          </a>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              </div>
-            </section>
-
-            {/* 5. ВОПРОСЫ И ОТВЕТЫ О МЕНТАЛЬНОЙ АРИФМЕТИКЕ */}
+            {/* 5. ВОПРОСЫ И ОТВЕТЫ ПО ОБУЧЕНИЮ */}
             <section
               id="faq"
               className="border-t border-slate-200 bg-[#F7F8FA] py-20"
@@ -606,13 +565,13 @@ export default function App() {
                 <div className="text-center">
                   <p className="text-xs font-medium text-[#D97706]">
                     {lang === 'ru'
-                      ? 'Вопросы и ответы'
-                      : 'Жиі қойылатын сұрақтар'}
+                      ? 'Памятка для учеников и родителей'
+                      : 'Оқушылар мен ата-аналарға жадынама'}
                   </p>
                   <h2 className="mt-2 font-serif text-3xl font-bold tracking-tight text-[#0F172A] sm:text-4xl">
                     {lang === 'ru'
-                      ? 'Частые вопросы о ментальной арифметике'
-                      : 'Менталды арифметика туралы сұрақтар'}
+                      ? 'Частые вопросы об обучении на абакусе'
+                      : 'Абакуста оқу туралы жиі қойылатын сұрақтар'}
                   </h2>
                 </div>
 
@@ -647,114 +606,75 @@ export default function App() {
                 </div>
               </div>
             </section>
-
-            {/* 6. ЗАПИСЬ В WHATSAPP */}
-            <BookingSection lang={lang} prefill={bookingPrefill} />
           </>
         )}
       </main>
 
-      {/* ФУТЕР */}
+      {/* QUIET EDUCATIONAL FOOTER (NO CONTACTS / BRANCHES / SALES) */}
       <footer className="border-t border-slate-200 bg-[#0D2B4E] py-12 text-slate-200">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <div className="grid gap-8 md:grid-cols-12">
-            <div className="md:col-span-5">
-              <div className="flex items-center gap-4">
-                <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-white p-1.5">
-                  <ResilientImage
-                    src={MEDIA_ASSETS.logo}
-                    alt="БҮРКІТ оқу орталығы"
-                    className="h-full w-full object-contain"
-                  />
+          <div className="flex flex-wrap items-center justify-between gap-8">
+            <div className="flex items-center gap-4">
+              <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-white p-1.5">
+                <ResilientImage
+                  src={MEDIA_ASSETS.logo}
+                  alt="БҮРКІТ оқу орталығы"
+                  className="h-full w-full object-contain"
+                />
+              </div>
+              <div>
+                <div className="font-serif text-xl font-bold text-white">
+                  БҮРКІТ оқу орталығы
                 </div>
-                <div>
-                  <div className="font-serif text-xl font-bold text-white">
-                    БҮРКІТ оқу орталығы
-                  </div>
-                  <div className="text-xs text-slate-300">
-                    {lang === 'ru'
-                      ? 'Ментальная арифметика на абакусе'
-                      : 'Абакуспен менталды арифметика'}
-                  </div>
-                </div>
-              </div>
-              <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-300">
-                {lang === 'ru'
-                  ? 'Более 7 лет обучаем детей в городе Тараз: 5 000+ учеников и 150+ чемпионов.'
-                  : 'Тараз қаласында 7 жылдан астам оқушыларды дамытамыз: 5 000+ оқушы және 150+ чемпион.'}
-              </p>
-            </div>
-
-            <div className="md:col-span-4 space-y-2.5 text-sm">
-              <div className="font-semibold text-white">
-                {lang === 'ru'
-                  ? 'Филиалы в г. Тараз'
-                  : 'Тараз қаласындағы филиалдар'}
-              </div>
-              <p className="text-slate-300">{BRANCHES[0].address[lang]}</p>
-              <p className="text-slate-300">{BRANCHES[1].address[lang]}</p>
-              <div className="flex flex-wrap gap-4 pt-2">
-                <a
-                  href={INSTAGRAM_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-medium text-amber-300 hover:text-amber-200 transition-colors"
-                >
-                  Instagram {INSTAGRAM_HANDLE}
-                </a>
-                <a
-                  href={quickHeroWhatsApp}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-medium text-emerald-300 hover:text-emerald-200 transition-colors"
-                >
-                  WhatsApp
-                </a>
-              </div>
-            </div>
-
-            <div className="md:col-span-3 space-y-2 text-sm">
-              <div className="font-semibold text-white">
-                {lang === 'ru' ? 'Навигация' : 'Бөлімдер'}
-              </div>
-              <div className="flex flex-col gap-2 text-slate-300">
-                <button
-                  type="button"
-                  onClick={() => navigateToSection('about')}
-                  className="text-left hover:text-white cursor-pointer"
-                >
-                  {lang === 'ru' ? 'О методике абакус' : 'Абакус әдістемесі'}
-                </button>
-                <button
-                  type="button"
-                  onClick={openTrainingTab}
-                  className="text-left text-amber-300 hover:text-amber-200 cursor-pointer"
-                >
+                <div className="text-xs text-slate-300">
                   {lang === 'ru'
-                    ? 'Обучение (20 заданий)'
-                    : 'Оқыту (20 тапсырма)'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateToSection('achievements')}
-                  className="text-left hover:text-white cursor-pointer"
-                >
-                  {lang === 'ru' ? 'Успехи учеников' : 'Оқушылар жетістігі'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateToSection('booking')}
-                  className="text-left hover:text-white cursor-pointer"
-                >
-                  {lang === 'ru' ? 'Запись в WhatsApp' : 'WhatsApp-қа жазылу'}
-                </button>
+                    ? 'Учебная платформа по ментальной арифметике и счёту на абакусе'
+                    : 'Менталды арифметика және абакуста есептеуге арналған оқу платформасы'}
+                </div>
               </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-6 text-sm text-slate-300">
+              <button
+                type="button"
+                onClick={() => navigateToSection('benefits')}
+                className="hover:text-white cursor-pointer"
+              >
+                {lang === 'ru' ? 'Польза и методика' : 'Пайдасы мен әдістемесі'}
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToSection('formulas')}
+                className="hover:text-white cursor-pointer"
+              >
+                {lang === 'ru' ? 'Формулы' : 'Формулалар'}
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToSection('abacus')}
+                className="hover:text-white cursor-pointer"
+              >
+                {lang === 'ru' ? 'Абакус' : 'Абакус'}
+              </button>
+              <button
+                type="button"
+                onClick={openTrainingTab}
+                className="font-semibold text-amber-300 hover:text-amber-200 cursor-pointer"
+              >
+                {lang === 'ru' ? 'Обучение (20 заданий)' : 'Оқыту (20 тапсырма)'}
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToSection('achievements')}
+                className="hover:text-white cursor-pointer"
+              >
+                {lang === 'ru' ? 'Успехи учеников' : 'Оқушылар жетістігі'}
+              </button>
             </div>
           </div>
 
-          <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-white/15 pt-6 text-xs text-slate-400">
-            <span>© 2026 БҮРКІТ оқу орталығы · г. Тараз</span>
-            <span>{INSTAGRAM_HANDLE}</span>
+          <div className="mt-8 border-t border-white/15 pt-6 text-xs text-slate-400">
+            © 2026 БҮРКІТ оқу орталығы
           </div>
         </div>
       </footer>

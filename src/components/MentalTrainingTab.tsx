@@ -4,22 +4,22 @@ import {
   ArrowRight,
   Check,
   Delete,
-  MessageCircle,
+  ExternalLink,
+  PlayCircle,
   RefreshCw,
   X,
 } from 'lucide-react';
 import {
   Lang,
   MentalTask,
-  buildWhatsAppUrl,
-  generateMentalTasks,
+  NEURO_VIDEO,
+  generateSimpleMentalTasks,
 } from '../data/centerData';
 import { InteractiveAbacus } from './InteractiveAbacus';
 
 interface MentalTrainingTabProps {
   lang: Lang;
   onBackToInfo: () => void;
-  onBookTrial: (note: string) => void;
 }
 
 interface TaskResult {
@@ -32,9 +32,10 @@ type DisplayMode = 'step' | 'list';
 export function MentalTrainingTab({
   lang,
   onBackToInfo,
-  onBookTrial,
 }: MentalTrainingTabProps) {
-  const [tasks, setTasks] = useState<MentalTask[]>(() => generateMentalTasks(20));
+  const [tasks, setTasks] = useState<MentalTask[]>(() =>
+    generateSimpleMentalTasks(20)
+  );
   const [mode, setMode] = useState<DisplayMode>('step');
   const [currentIdx, setCurrentIdx] = useState(0);
   const [inputs, setInputs] = useState<Record<number, string>>({});
@@ -54,7 +55,7 @@ export function MentalTrainingTab({
   const currentTask = tasks[currentIdx];
 
   const handleInputChange = (taskId: number, value: string) => {
-    const clean = value.replace(/[^\d]/g, '').slice(0, 3);
+    const clean = value.replace(/[^\d]/g, '').slice(0, 2);
     setInputs((prev) => ({ ...prev, [taskId]: clean }));
     if (inputError[taskId]) {
       setInputError((prev) => {
@@ -89,7 +90,7 @@ export function MentalTrainingTab({
   };
 
   const resetAllTasks = () => {
-    setTasks(generateMentalTasks(20));
+    setTasks(generateSimpleMentalTasks(20));
     setCurrentIdx(0);
     setInputs({});
     setResults({});
@@ -108,11 +109,6 @@ export function MentalTrainingTab({
     handleInputChange(currentTask.id, prevVal.slice(0, -1));
   };
 
-  const resultSummaryMessage =
-    lang === 'ru'
-      ? `Здравствуйте! Ребёнок прошёл тренировку по ментальной арифметике (20 однозначных примеров) на сайте БҮРКІТ. Результат: ${correctCount} из ${tasks.length} верно. Хотим записаться на урок.`
-      : `Сәлеметсіз бе! Балам БҮРКІТ сайтындағы менталды арифметика жаттығуын (20 мысал) орындады. Нәтижесі: ${tasks.length} ішінен ${correctCount} дұрыс. Сабаққа жазылғымыз келеді.`;
-
   return (
     <section className="py-10 sm:py-14">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
@@ -127,24 +123,23 @@ export function MentalTrainingTab({
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>
                 {lang === 'ru'
-                  ? 'Вернуться к информации о ментальной арифметике'
-                  : 'Менталды арифметика туралы ақпаратқа оралу'}
+                  ? 'Вернуться к разделу о ментальной арифметике'
+                  : 'Менталды арифметика бөліміне оралу'}
               </span>
             </button>
             <h1 className="font-serif text-3xl font-bold tracking-tight text-[#0D2B4E] sm:text-4xl">
               {lang === 'ru'
-                ? 'Обучение для начинающих · 20 заданий'
-                : 'Бастауыш оқушыларға арналған оқыту · 20 тапсырма'}
+                ? 'Обучение для начинающих · 20 простых заданий'
+                : 'Бастауыш оқушыларға арналған оқыту · 20 қарапайым тапсырма'}
             </h1>
             <p className="mt-2 text-sm text-slate-600 sm:text-base">
               {lang === 'ru'
-                ? 'Считайте однозначные примеры по порядку и нажимайте кнопку «Решил» — проверка и результат показываются сразу.'
-                : 'Бір таңбалы мысалдарды ретімен есептеп, «Шештім» батырмасын басыңыз — тексеру мен нәтиже бірден көрсетіледі.'}
+                ? 'Однозначные примеры без формул (прямой счёт от 0 до 9). Решите пример, нажмите «Решил» — проверка и результат появятся сразу.'
+                : 'Формуласыз бір таңбалы мысалдар (0-ден 9-ға дейін тікелей есептеу). Жауапты жазып «Шештім» батырмасын басыңыз.'}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {/* Mode Switch */}
             <div
               role="group"
               aria-label={lang === 'ru' ? 'Режим отображения' : 'Көрсету режимі'}
@@ -241,13 +236,14 @@ export function MentalTrainingTab({
           </div>
         </div>
 
-        {/* Optional Interactive Abacus Panel */}
+        {/* Interactive Abacus: Center = Units, Left = Tens/Hundreds/Thousands, Right = Multiplication */}
         {showAbacusHelper && (
           <div className="mt-6">
             <InteractiveAbacus
               lang={lang}
-              defaultRodCount={9}
+              defaultRodCount={13}
               defaultUnitMode="center"
+              initialValue={0}
             />
           </div>
         )}
@@ -255,7 +251,6 @@ export function MentalTrainingTab({
         {/* MODE 1: STEP-BY-STEP FOCUSED WORKSPACE */}
         {mode === 'step' && currentTask && (
           <div className="mt-8 grid gap-8 lg:grid-cols-12 lg:items-start">
-            {/* Main Active Problem Card */}
             <div className="lg:col-span-7">
               <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
                 <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4">
@@ -266,19 +261,17 @@ export function MentalTrainingTab({
                   </span>
                   <span className="text-xs text-slate-500">
                     {lang === 'ru'
-                      ? 'Однозначные числа · устный счёт'
-                      : 'Бір таңбалы сандар · ойша есептеу'}
+                      ? 'Простой счёт без формул · однозначные'
+                      : 'Формуласыз қарапайым есептеу · бір таңбалы'}
                   </span>
                 </div>
 
-                {/* Crystal-clear expression display */}
                 <div className="my-8 rounded-xl border border-slate-200 bg-[#F7F8FA] px-5 py-8 text-center">
                   <div className="font-mono text-3xl font-bold tracking-wider text-[#0D2B4E] tabular-nums sm:text-5xl">
                     {currentTask.expression} = ?
                   </div>
                 </div>
 
-                {/* Answer Input + "Решил" Button */}
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -302,8 +295,8 @@ export function MentalTrainingTab({
                         }
                         placeholder={
                           lang === 'ru'
-                            ? 'Введите ответ...'
-                            : 'Жауапты жазыңыз...'
+                            ? 'Введите ответ от 0 до 9...'
+                            : '0-ден 9-ға дейін жауап жазыңыз...'
                         }
                         className="h-14 w-full rounded-xl border border-slate-300 bg-white px-4 font-mono text-2xl font-bold text-[#0F172A] tabular-nums placeholder:font-sans placeholder:text-base placeholder:font-normal placeholder:text-slate-400 focus:border-[#0D2B4E] focus:outline-none disabled:bg-slate-50"
                       />
@@ -351,7 +344,6 @@ export function MentalTrainingTab({
                     </p>
                   )}
 
-                  {/* Immediate Verification Result Banner */}
                   {results[currentTask.id] && (
                     <div
                       role="status"
@@ -387,7 +379,6 @@ export function MentalTrainingTab({
                   )}
                 </form>
 
-                {/* Touch-friendly numeric keypad for young kids */}
                 {!results[currentTask.id] && (
                   <div className="mt-6 border-t border-slate-100 pt-5">
                     <div className="mb-2 text-xs text-slate-500">
@@ -422,7 +413,6 @@ export function MentalTrainingTab({
               </div>
             </div>
 
-            {/* Right Sidebar: 20-Task Progress Map + Completion Card */}
             <div className="lg:col-span-5 space-y-6">
               <div className="rounded-2xl border border-slate-200 bg-white p-6">
                 <h2 className="text-base font-bold text-[#0F172A]">
@@ -480,34 +470,23 @@ export function MentalTrainingTab({
                   <p className="mt-2 text-sm text-slate-200">
                     {correctCount >= 16
                       ? lang === 'ru'
-                        ? 'Отличный старт! Ребёнок уверенно справляется с однозначными примерами и готов к обучению на абакусе.'
-                        : 'Тамаша бастама! Бала бір таңбалы мысалдарды сенімді шешеді және абакуспен оқуға дайын.'
+                        ? 'Отличный результат! Ученик уверенно решает простые однозначные примеры без формул.'
+                        : 'Тамаша нәтиже! Оқушы формуласыз қарапайым бір таңбалы мысалдарды сенімді шешеді.'
                       : lang === 'ru'
-                        ? 'Хорошая разминка! На занятиях в БҮРКІТ педагог покажет, как с помощью абакуса считать быстрее и без ошибок.'
-                        : 'Жақсы жаттығу! БҮРКІТ сабақтарында педагог абакус арқылы қатесіз әрі жылдам есептеуді үйретеді.'}
+                        ? 'Хорошая тренировка! Попробуйте прорешать ещё 20 примеров, используя абакус выше.'
+                        : 'Жақсы жаттығу! Жоғарыдағы абакусты пайдаланып тағы 20 мысал шығарып көріңіз.'}
                   </p>
 
-                  <div className="mt-5 flex flex-wrap gap-3">
+                  <div className="mt-5">
                     <button
                       type="button"
                       onClick={resetAllTasks}
-                      className="rounded-lg bg-white px-4 py-2.5 text-xs font-semibold text-[#0D2B4E] hover:bg-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
+                      className="rounded-lg bg-[#D97706] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#B45309] whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      {lang === 'ru' ? 'Пройти ещё раз' : 'Қайта өту'}
+                      {lang === 'ru'
+                        ? 'Пройти ещё 20 заданий'
+                        : 'Тағы 20 тапсырма өту'}
                     </button>
-                    <a
-                      href={buildWhatsAppUrl(resultSummaryMessage)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97706] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#B45309] whitespace-nowrap shrink-0"
-                    >
-                      <MessageCircle className="h-4 w-4" />
-                      <span>
-                        {lang === 'ru'
-                          ? 'Отправить результат в WhatsApp'
-                          : 'Нәтижені WhatsApp-қа жіберу'}
-                      </span>
-                    </a>
                   </div>
                 </div>
               )}
@@ -612,7 +591,6 @@ export function MentalTrainingTab({
               })}
             </div>
 
-            {/* Bottom Summary Bar */}
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6">
               <div>
                 <div className="text-xs font-medium text-[#D97706]">
@@ -625,36 +603,75 @@ export function MentalTrainingTab({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={resetAllTasks}
-                  className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-[#0D2B4E] hover:border-[#0D2B4E] whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  {lang === 'ru' ? 'Сгенерировать новые 20' : 'Жаңа 20 тапсырма'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onBookTrial(
-                      lang === 'ru'
-                        ? `Результат на сайте: ${correctCount} из 20 по однозначным примерам`
-                        : `Сайттағы нәтиже: бір таңбалы мысалдан 20 ішінен ${correctCount}`
-                    )
-                  }
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#0D2B4E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#091E37] whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <MessageCircle className="h-4 w-4" />
-                  <span>
-                    {lang === 'ru'
-                      ? 'Записаться на урок'
-                      : 'Сабаққа жазылу'}
-                  </span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={resetAllTasks}
+                className="rounded-lg bg-[#0D2B4E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#091E37] whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {lang === 'ru' ? 'Сгенерировать новые 20' : 'Жаңа 20 тапсырма'}
+              </button>
             </div>
           </div>
         )}
+
+        {/* NEUROGYMNASTICS VIDEO AFTER THE 20 TASKS */}
+        <div className="mt-14 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+          <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
+            <div className="lg:col-span-5">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#D97706]">
+                <PlayCircle className="h-4 w-4" />
+                <span>
+                  {lang === 'ru'
+                    ? 'Разминка после заданий'
+                    : 'Тапсырмадан кейінгі сергіту'}
+                </span>
+              </div>
+              <h2 className="mt-2 font-serif text-2xl font-bold text-[#0D2B4E] sm:text-3xl">
+                {lang === 'ru'
+                  ? 'Нейрогимнастика для развития обоих полушарий'
+                  : 'Екі жартышарды дамытуға арналған нейрогимнастика'}
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-slate-600">
+                {lang === 'ru'
+                  ? 'После решения 20 примеров сделайте короткую пальчиковую нейрогимнастику по видео. Синхронные и асинхронные движения рук снимают усталость, улучшают межполушарные связи и готовят мозг к следующему раунду.'
+                  : '20 мысалды шығарғаннан кейін бейнеролик бойынша саусақ нейрогимнастикасын жасаңыз. Қолдың үйлесімді қимылдары шаршауды басып, ми жартышарларының байланысын күшейтеді.'}
+              </p>
+
+              <div className="mt-5">
+                <a
+                  href={NEURO_VIDEO.watchUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-[#0D2B4E] transition-colors hover:border-[#0D2B4E] whitespace-nowrap shrink-0"
+                >
+                  <span>
+                    {lang === 'ru'
+                      ? 'Открыть видео на YouTube'
+                      : 'YouTube-та ашу'}
+                  </span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7">
+              <div className="aspect-video w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-900">
+                <iframe
+                  src={NEURO_VIDEO.embedUrl}
+                  title={
+                    lang === 'ru'
+                      ? 'Видео нейрогимнастики БҮРКІТ'
+                      : 'БҮРКІТ нейрогимнастика бейнесі'
+                  }
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  allowFullScreen
+                  className="h-full w-full border-0"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );

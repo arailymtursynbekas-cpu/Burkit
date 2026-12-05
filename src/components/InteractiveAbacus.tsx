@@ -2,12 +2,13 @@ import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { RotateCcw, Settings2, Volume2, VolumeX } from 'lucide-react';
 import { Lang } from '../data/centerData';
 
-export type AbacusUnitMode = 'center' | 'rightmost' | 'classic';
+export type AbacusUnitMode = 'center' | 'rightmost';
 
 interface InteractiveAbacusProps {
   lang: Lang;
   defaultRodCount?: 5 | 7 | 9 | 13;
   defaultUnitMode?: AbacusUnitMode;
+  initialValue?: number;
 }
 
 const TARGET_PRESETS = [7, 27, 148, 1250];
@@ -31,23 +32,19 @@ function getPlaceLabel(
   if (offsetFromUnit === 10) return '10¹⁰';
   if (offsetFromUnit === 11) return '10¹¹';
   if (offsetFromUnit === 12) return '10¹²';
-
-  if (unitMode === 'classic') {
-    if (offsetFromUnit === -1) return '0.1';
-    if (offsetFromUnit === -2) return '0.01';
+  if (unitMode === 'center' && offsetFromUnit < 0) {
+    return lang === 'ru' ? 'Умн.' : 'Көб.';
   }
-  return '·';
+  return '';
 }
 
 function SorobanBead({
   active,
-  disabled = false,
   onClick,
   ariaLabel,
   className,
 }: {
   active: boolean;
-  disabled?: boolean;
   onClick: () => void;
   ariaLabel: string;
   className: string;
@@ -59,13 +56,10 @@ function SorobanBead({
   return (
     <button
       type="button"
-      disabled={disabled}
       onClick={onClick}
       aria-pressed={active}
       aria-label={ariaLabel}
-      className={`group relative z-10 flex items-center justify-center transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58220] ${
-        disabled ? 'cursor-default opacity-45' : 'cursor-pointer'
-      } ${className}`}
+      className={`group relative z-10 flex items-center justify-center cursor-pointer transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F58220] ${className}`}
     >
       <svg
         viewBox="0 0 64 28"
@@ -99,17 +93,21 @@ function SorobanBead({
           strokeWidth="1.2"
           strokeOpacity="0.85"
         />
-        {!disabled && (
-          <polygon
-            points="18,1 46,1 63,14 46,27 18,27 1,14"
-            fill="none"
-            className="stroke-white/0 transition-colors duration-150 group-hover:stroke-white/55"
-            strokeWidth="1.5"
-          />
-        )}
+        <polygon
+          points="18,1 46,1 63,14 46,27 18,27 1,14"
+          fill="none"
+          className="stroke-white/0 transition-colors duration-150 group-hover:stroke-white/55"
+          strokeWidth="1.5"
+        />
       </svg>
     </button>
   );
+}
+
+function getUnitIndex(rodCount: number, unitMode: AbacusUnitMode): number {
+  const startOffset = MAX_RODS - rodCount;
+  if (unitMode === 'center') return startOffset + Math.floor(rodCount / 2);
+  return MAX_RODS - 1;
 }
 
 function buildInitialArrays(
@@ -121,23 +119,10 @@ function buildInitialArrays(
   const nextEarth = Array(MAX_RODS).fill(0);
 
   const startOffset = MAX_RODS - rodCount;
-  const unitGlobalIndex =
-    unitMode === 'center'
-      ? startOffset + Math.floor(rodCount / 2)
-      : unitMode === 'classic' && rodCount >= 7
-        ? MAX_RODS - 3
-        : MAX_RODS - 1;
+  const unitGlobalIndex = getUnitIndex(rodCount, unitMode);
+  let rem = Math.max(0, Math.round(initialValue));
 
-  const scaled =
-    unitMode === 'classic' && rodCount >= 7
-      ? Math.round(initialValue * 100)
-      : Math.round(initialValue);
-
-  let rem = scaled;
-  const lowestActiveIndex =
-    unitMode === 'classic' && rodCount >= 7 ? MAX_RODS - 1 : unitGlobalIndex;
-
-  for (let globalIdx = lowestActiveIndex; globalIdx >= startOffset; globalIdx--) {
+  for (let globalIdx = unitGlobalIndex; globalIdx >= startOffset; globalIdx--) {
     const digit = rem % 10;
     rem = Math.floor(rem / 10);
     nextHeaven[globalIdx] = digit >= 5;
@@ -151,6 +136,7 @@ export function InteractiveAbacus({
   lang,
   defaultRodCount = 13,
   defaultUnitMode = 'center',
+  initialValue = 27,
 }: InteractiveAbacusProps) {
   const [rodCount, setRodCount] = useState<5 | 7 | 9 | 13>(defaultRodCount);
   const [unitMode, setUnitMode] = useState<AbacusUnitMode>(defaultUnitMode);
@@ -160,8 +146,8 @@ export function InteractiveAbacus({
   const [showSettings, setShowSettings] = useState(false);
 
   const initial = useMemo(
-    () => buildInitialArrays(defaultRodCount, defaultUnitMode, 5),
-    [defaultRodCount, defaultUnitMode]
+    () => buildInitialArrays(defaultRodCount, defaultUnitMode, initialValue),
+    [defaultRodCount, defaultUnitMode, initialValue]
   );
 
   const [heaven, setHeaven] = useState<boolean[]>(initial.nextHeaven);
@@ -209,43 +195,40 @@ export function InteractiveAbacus({
     [rodCount, startOffset]
   );
 
-  // Unit rod index:
-  // - 'center': exact middle rod of visible rods; rods to the right are reserved for multiplication later
-  // - 'rightmost': rightmost rod is units (all rods count leftwards)
-  // - 'classic': 3rd rod from right is units (2 decimal rods to the right)
-  const unitGlobalIndex =
-    unitMode === 'center'
-      ? startOffset + Math.floor(rodCount / 2)
-      : unitMode === 'classic' && rodCount >= 7
-        ? MAX_RODS - 3
-        : MAX_RODS - 1;
+  const unitGlobalIndex = getUnitIndex(rodCount, unitMode);
 
   const rodDigits = useMemo(
     () => heaven.map((h, i) => (h ? 5 : 0) + earth[i]),
     [heaven, earth]
   );
 
+  // Main value: center rod = Units (1), left rods = Tens, Hundreds, Thousands...
   const totalValue = useMemo(() => {
     let sum = 0;
     for (const globalIdx of visibleIndices) {
-      const isRightReserved =
-        unitMode === 'center' && globalIdx > unitGlobalIndex;
-      if (isRightReserved) continue;
-
+      if (globalIdx > unitGlobalIndex) continue;
       const power = unitGlobalIndex - globalIdx;
       sum += rodDigits[globalIdx] * Math.pow(10, power);
     }
-    return Math.round(sum * 100) / 100;
-  }, [visibleIndices, unitGlobalIndex, unitMode, rodDigits]);
+    return sum;
+  }, [visibleIndices, unitGlobalIndex, rodDigits]);
+
+  // Right multiplication zone value (if any beads moved on the right rods)
+  const rightMultValue = useMemo(() => {
+    if (unitMode !== 'center') return null;
+    const rightIndices = visibleIndices.filter((idx) => idx > unitGlobalIndex);
+    if (rightIndices.length === 0) return null;
+    const digits = rightIndices.map((idx) => rodDigits[idx]);
+    if (digits.every((d) => d === 0)) return null;
+    return Number(digits.join(''));
+  }, [unitMode, visibleIndices, unitGlobalIndex, rodDigits]);
 
   const toggleHeaven = (globalIdx: number) => {
-    if (unitMode === 'center' && globalIdx > unitGlobalIndex) return;
     playClickSound();
     setHeaven((prev) => prev.map((v, i) => (i === globalIdx ? !v : v)));
   };
 
   const setEarthBead = (globalIdx: number, beadIdx: number) => {
-    if (unitMode === 'center' && globalIdx > unitGlobalIndex) return;
     playClickSound();
     setEarth((prev) =>
       prev.map((current, i) => {
@@ -269,7 +252,7 @@ export function InteractiveAbacus({
     targetMode: AbacusUnitMode = unitMode
   ) => {
     playClickSound();
-    const clamped = Math.max(0, Math.min(num, 9999999999));
+    const clamped = Math.max(0, Math.min(num, 999999999999));
     const { nextHeaven, nextEarth } = buildInitialArrays(
       targetRodCount,
       targetMode,
@@ -309,11 +292,11 @@ export function InteractiveAbacus({
           <p className="text-xs font-medium text-[#D97706]">
             {unitMode === 'center'
               ? lang === 'ru'
-                ? 'Однозначные начинаются с середины · разряды растут влево · справа резерв под умножение'
-                : 'Бір таңбалы сандар ортасынан басталады · солға өседі · оң жақ көбейтуге резерв'
+                ? 'Середина — единицы · влево — десятки, сотни, тысячи · справа — зона для умножения'
+                : 'Ортасы — бірлік · солға — ондық, жүздік, мыңдық · оң жақ — көбейтуге арналған'
               : lang === 'ru'
-                ? 'Интерактивный соробан · Настраиваемый абакус'
-                : 'Интерактивті соробан · Бапталатын абакус'}
+                ? 'Интерактивный соробан · Все 13 спиц активны'
+                : 'Интерактивті соробан · Барлық 13 шыбық белсенді'}
           </p>
           <h3 className="mt-1 text-lg font-bold text-[#0F172A] sm:text-xl">
             {lang === 'ru'
@@ -324,12 +307,24 @@ export function InteractiveAbacus({
 
         <div className="flex flex-wrap items-center gap-2.5">
           {showTotal && (
-            <div className="mr-2 text-right">
-              <div className="text-[11px] font-medium text-slate-500">
-                {lang === 'ru' ? 'На абакусе' : 'Абакуста'}
-              </div>
-              <div className="font-mono text-2xl font-bold tracking-tight text-[#0D2B4E] tabular-nums sm:text-3xl">
-                {totalValue.toLocaleString('ru-RU')}
+            <div className="mr-2 flex items-end gap-4 text-right">
+              {rightMultValue !== null && (
+                <div>
+                  <div className="text-[11px] font-medium text-slate-500">
+                    {lang === 'ru' ? 'Справа (умн.)' : 'Оң жақ (көб.)'}
+                  </div>
+                  <div className="font-mono text-lg font-bold text-slate-600 tabular-nums">
+                    {rightMultValue.toLocaleString('ru-RU')}
+                  </div>
+                </div>
+              )}
+              <div>
+                <div className="text-[11px] font-medium text-slate-500">
+                  {lang === 'ru' ? 'На абакусе' : 'Абакуста'}
+                </div>
+                <div className="font-mono text-2xl font-bold tracking-tight text-[#0D2B4E] tabular-nums sm:text-3xl">
+                  {totalValue.toLocaleString('ru-RU')}
+                </div>
               </div>
             </div>
           )}
@@ -402,7 +397,7 @@ export function InteractiveAbacus({
 
           <div>
             <div className="mb-1.5 text-xs font-semibold text-slate-600">
-              {lang === 'ru' ? 'Начало единиц (отсчёт)' : 'Бірлік бастауы'}
+              {lang === 'ru' ? 'Где начинаются единицы' : 'Бірлік қайдан басталады'}
             </div>
             <div className="flex items-center gap-1 rounded-lg bg-slate-200/70 p-1">
               <button
@@ -426,17 +421,6 @@ export function InteractiveAbacus({
                 }`}
               >
                 {lang === 'ru' ? 'Справа' : 'Оң жақтан'}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleModeChange('classic')}
-                className={`flex-1 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  unitMode === 'classic'
-                    ? 'bg-white text-[#0D2B4E] shadow-sm'
-                    : 'text-slate-600 hover:text-[#0D2B4E]'
-                }`}
-              >
-                {lang === 'ru' ? '0.01' : '0.01'}
               </button>
             </div>
           </div>
@@ -482,7 +466,7 @@ export function InteractiveAbacus({
               <input
                 id="abacus-set-num"
                 type="text"
-                inputMode="decimal"
+                inputMode="numeric"
                 value={customInput}
                 onChange={(e) => setCustomInput(e.target.value)}
                 placeholder="27"
@@ -499,7 +483,7 @@ export function InteractiveAbacus({
         </div>
       )}
 
-      {/* Physical Black-Frame & Orange-Bead Soroban Replica */}
+      {/* Physical Black-Frame & Orange-Bead Soroban Replica (All Rods Clickable & Active) */}
       <div className="mt-5 overflow-x-auto pb-2">
         <div
           role="group"
@@ -532,45 +516,31 @@ export function InteractiveAbacus({
 
               {visibleIndices.map((globalIdx, localIdx) => {
                 const offsetFromUnit = unitGlobalIndex - globalIdx;
-                const isRightReserved =
+                const isHeavenActive = heaven[globalIdx];
+                const activeEarthCount = earth[globalIdx];
+                const isRightMultZone =
                   unitMode === 'center' && globalIdx > unitGlobalIndex;
-                const isHeavenActive = isRightReserved
-                  ? false
-                  : heaven[globalIdx];
-                const activeEarthCount = isRightReserved
-                  ? 0
-                  : earth[globalIdx];
-
                 const hasUnitDot =
-                  !isRightReserved &&
-                  offsetFromUnit >= 0 &&
-                  offsetFromUnit % 3 === 0;
-                const placeLabel = getPlaceLabel(
-                  offsetFromUnit,
-                  unitMode,
-                  lang
-                );
+                  offsetFromUnit >= 0 && offsetFromUnit % 3 === 0;
+                const placeLabel = getPlaceLabel(offsetFromUnit, unitMode, lang);
 
                 return (
                   <div
                     key={globalIdx}
                     className={`relative flex flex-col items-center ${
-                      isRightReserved ? 'bg-slate-200/35 rounded-md' : ''
+                      isRightMultZone ? 'bg-slate-100/75 rounded-md' : ''
                     }`}
                   >
                     {/* Vertical pale peach-orange rod */}
                     <div
                       aria-hidden="true"
-                      className={`pointer-events-none absolute top-0 bottom-0 left-1/2 z-0 w-[6px] -translate-x-1/2 rounded-full bg-gradient-to-r from-[#E28A48] via-[#F7B97E] to-[#CD7333] ${
-                        isRightReserved ? 'opacity-50' : ''
-                      }`}
+                      className="pointer-events-none absolute top-0 bottom-0 left-1/2 z-0 w-[6px] -translate-x-1/2 rounded-full bg-gradient-to-r from-[#E28A48] via-[#F7B97E] to-[#CD7333]"
                     />
 
                     {/* Heaven Deck (Top 5-value bead) */}
                     <div className="relative z-10 flex h-[58px] w-full items-start justify-center pt-0.5">
                       <SorobanBead
                         active={isHeavenActive}
-                        disabled={isRightReserved}
                         onClick={() => toggleHeaven(globalIdx)}
                         ariaLabel={`${placeLabel || localIdx + 1}: 5`}
                         className={`h-[26px] w-[92%] max-w-[60px] ${
@@ -579,7 +549,7 @@ export function InteractiveAbacus({
                       />
                     </div>
 
-                    {/* Beam Spacer + Black Unit Dot */}
+                    {/* Beam Spacer + Unit Dot */}
                     <div className="relative z-30 flex h-[12px] w-full items-center justify-center">
                       {hasUnitDot && (
                         <span
@@ -601,7 +571,6 @@ export function InteractiveAbacus({
                           <SorobanBead
                             key={beadIdx}
                             active={isUp}
-                            disabled={isRightReserved}
                             onClick={() => setEarthBead(globalIdx, beadIdx)}
                             ariaLabel={`${placeLabel || localIdx + 1}: +1`}
                             className={`h-[26px] w-[92%] max-w-[60px] ${
@@ -630,7 +599,7 @@ export function InteractiveAbacus({
           >
             {visibleIndices.map((globalIdx) => {
               const offsetFromUnit = unitGlobalIndex - globalIdx;
-              const isRightReserved =
+              const isRightMultZone =
                 unitMode === 'center' && globalIdx > unitGlobalIndex;
               const placeLabel = getPlaceLabel(offsetFromUnit, unitMode, lang);
               return (
@@ -640,29 +609,25 @@ export function InteractiveAbacus({
                 >
                   <span
                     className={`font-mono text-sm font-bold tabular-nums ${
-                      isRightReserved
-                        ? 'text-slate-300'
-                        : offsetFromUnit === 0
-                          ? 'text-[#D97706]'
+                      offsetFromUnit === 0
+                        ? 'text-[#D97706]'
+                        : isRightMultZone
+                          ? 'text-slate-500'
                           : 'text-[#0D2B4E]'
                     }`}
                   >
-                    {isRightReserved ? '—' : rodDigits[globalIdx]}
+                    {rodDigits[globalIdx]}
                   </span>
                   <span
                     className={`text-[10px] font-medium ${
-                      isRightReserved
-                        ? 'text-slate-400'
-                        : offsetFromUnit === 0
-                          ? 'text-[#D97706] font-bold'
+                      offsetFromUnit === 0
+                        ? 'text-[#D97706] font-bold'
+                        : isRightMultZone
+                          ? 'text-slate-400'
                           : 'text-slate-500'
                     }`}
                   >
-                    {isRightReserved
-                      ? lang === 'ru'
-                        ? 'Умн.'
-                        : 'Көб.'
-                      : placeLabel}
+                    {placeLabel}
                   </span>
                 </div>
               );
@@ -671,7 +636,7 @@ export function InteractiveAbacus({
         </div>
       )}
 
-      {/* Quick Practice Numbers + Right Reserve Note */}
+      {/* Quick Practice Numbers */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-slate-500">
@@ -711,8 +676,8 @@ export function InteractiveAbacus({
           ) : unitMode === 'center' ? (
             <span className="text-slate-500">
               {lang === 'ru'
-                ? 'Правые спицы заблокированы для будущих уроков умножения'
-                : 'Оң жақ шыбықтар кейінгі көбейту сабақтары үшін бос қалдырылды'}
+                ? 'Все спицы нажимаются: центр — единицы, левее — десятки/сотни, правее — для умножения'
+                : 'Барлық шыбық басылады: ортасы — бірлік, сол жақ — ондық/жүздік, оң жақ — көбейтуге'}
             </span>
           ) : null}
         </div>

@@ -41,19 +41,33 @@ export function Navbar({
           БҮРКІТ
         </button>
 
-        {/* Zone 2: Concise single-line navigation links including Обучение tab */}
+        {/* Zone 2: 4 concise single-line navigation links */}
         <nav
           aria-label={lang === 'ru' ? 'Основная навигация' : 'Негізгі мәзір'}
           className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600"
         >
           <button
             type="button"
-            onClick={() => handleSection('about')}
-            className={`transition-colors duration-150 hover:text-[#0D2B4E] hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer ${
-              activeView === 'info' ? '' : 'text-slate-600'
-            }`}
+            onClick={() => handleSection('benefits')}
+            className="transition-colors duration-150 hover:text-[#0D2B4E] hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {lang === 'ru' ? 'О методике' : 'Әдістеме'}
+            {lang === 'ru' ? 'Польза' : 'Пайдасы'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSection('formulas')}
+            className="transition-colors duration-150 hover:text-[#0D2B4E] hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {lang === 'ru' ? 'Формулы' : 'Формулалар'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSection('abacus')}
+            className="transition-colors duration-150 hover:text-[#0D2B4E] hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {lang === 'ru' ? 'Абакус' : 'Абакус'}
           </button>
 
           <button
@@ -68,32 +82,16 @@ export function Navbar({
           >
             {lang === 'ru' ? 'Обучение' : 'Оқыту'}
           </button>
-
-          <button
-            type="button"
-            onClick={() => handleSection('achievements')}
-            className="transition-colors duration-150 hover:text-[#0D2B4E] hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {lang === 'ru' ? 'Успехи' : 'Жетістіктер'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleSection('branches')}
-            className="transition-colors duration-150 hover:text-[#0D2B4E] hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {lang === 'ru' ? 'Филиалы' : 'Филиалдар'}
-          </button>
         </nav>
 
-        {/* Zone 3: 1 primary action */}
+        {/* Zone 3: 1 primary educational CTA */}
         <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
-            onClick={() => handleSection('booking')}
+            onClick={handleTraining}
             className="inline-flex items-center justify-center rounded-lg bg-[#0D2B4E] px-4 py-2 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#091E37] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D2B4E]"
           >
-            {lang === 'ru' ? 'Записаться' : 'Жазылу'}
+            {lang === 'ru' ? 'Решать задания' : 'Тапсырма орындау'}
           </button>
 
           <button
@@ -117,10 +115,24 @@ export function Navbar({
           <div className="flex flex-col gap-1">
             <button
               type="button"
-              onClick={() => handleSection('about')}
+              onClick={() => handleSection('benefits')}
               className="rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#0D2B4E]"
             >
-              {lang === 'ru' ? 'О методике' : 'Әдістеме'}
+              {lang === 'ru' ? 'Польза ментальной арифметики' : 'Менталды арифметиканың пайдасы'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSection('formulas')}
+              className="rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#0D2B4E]"
+            >
+              {lang === 'ru' ? 'Формулы (Кіші и Үлкен достар)' : 'Формулалар (Кіші және Үлкен достар)'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSection('abacus')}
+              className="rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#0D2B4E]"
+            >
+              {lang === 'ru' ? 'Интерактивный абакус' : 'Интерактивті абакус'}
             </button>
             <button
               type="button"
@@ -132,20 +144,6 @@ export function Navbar({
               }`}
             >
               {lang === 'ru' ? 'Обучение (20 заданий)' : 'Оқыту (20 тапсырма)'}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSection('achievements')}
-              className="rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#0D2B4E]"
-            >
-              {lang === 'ru' ? 'Успехи' : 'Жетістіктер'}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSection('branches')}
-              className="rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-[#0D2B4E]"
-            >
-              {lang === 'ru' ? 'Филиалы' : 'Филиалдар'}
             </button>
           </div>
         </nav>
