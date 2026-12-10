@@ -152,7 +152,11 @@ export function FormulasSection({ lang }: FormulasSectionProps) {
           <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-[#F7F8FA] p-4">
             <ResilientImage
               src={MEDIA_ASSETS.formulasPoster}
-              alt="Бүркіттің формулалары — Кіші достар және Үлкен достар"
+              alt={
+                lang === 'ru'
+                  ? 'Бүркіттің формулалары — Младшие и Старшие друзья'
+                  : 'Бүркіттің формулалары — Кіші достар және Үлкен достар'
+              }
               className="mx-auto max-h-[540px] w-full rounded-xl object-contain"
             />
           </div>

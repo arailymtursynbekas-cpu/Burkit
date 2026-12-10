@@ -3,13 +3,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState } from 'react';
-import { ArrowRight, BookOpenCheck, ChevronDown } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowRight, BookOpen, BookOpenCheck, ChevronDown } from 'lucide-react';
 import { ActiveView, Navbar } from './components/Navbar';
 import { ResilientImage } from './components/ResilientImage';
 import { InteractiveAbacus } from './components/InteractiveAbacus';
 import { FormulasSection } from './components/FormulasSection';
 import { MentalTrainingTab } from './components/MentalTrainingTab';
+import { Level1BookView } from './components/Level1BookView';
+import { Level2BookView } from './components/Level2BookView';
+import { Level3BookView } from './components/Level3BookView';
 import {
   FAQS,
   Lang,
@@ -18,10 +21,35 @@ import {
   TEAM,
 } from './data/centerData';
 
+const LANG_STORAGE_KEY = 'burkit_lang_v1';
+
+function loadInitialLang(): Lang {
+  try {
+    const saved = localStorage.getItem(LANG_STORAGE_KEY);
+    if (saved === 'kk' || saved === 'ru') return saved;
+  } catch {
+    // ignore
+  }
+  return 'ru';
+}
+
 export default function App() {
-  const [lang, setLang] = useState<Lang>('ru');
+  const [lang, setLang] = useState<Lang>(loadInitialLang);
   const [activeView, setActiveView] = useState<ActiveView>('info');
   const [openFaqId, setOpenFaqId] = useState<string>('f1');
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, lang);
+    } catch {
+      // ignore
+    }
+    document.documentElement.lang = lang;
+    document.title =
+      lang === 'ru'
+        ? 'БҮРКІТ оқу орталығы — Обучение ментальной арифметике'
+        : 'БҮРКІТ оқу орталығы — Менталды арифметиканы оқыту';
+  }, [lang]);
 
   const navigateToSection = (sectionId: string) => {
     setActiveView('info');
@@ -42,12 +70,31 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const openLevel1Tab = () => {
+    setActiveView('level1');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openLevel2Tab = () => {
+    setActiveView('level2');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openLevel3Tab = () => {
+    setActiveView('level3');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
     <div id="top" className="min-h-screen bg-[#F7F8FA] text-[#0F172A]">
       <Navbar
         lang={lang}
+        onChangeLang={setLang}
         activeView={activeView}
         onSelectTraining={openTrainingTab}
+        onSelectLevel1={openLevel1Tab}
+        onSelectLevel2={openLevel2Tab}
+        onSelectLevel3={openLevel3Tab}
         onNavigateSection={navigateToSection}
       />
 
@@ -62,11 +109,11 @@ export default function App() {
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <div
               role="tablist"
               aria-label={lang === 'ru' ? 'Разделы обучения' : 'Оқу бөлімдері'}
-              className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5"
+              className="inline-flex flex-wrap items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5"
             >
               <button
                 type="button"
@@ -94,27 +141,56 @@ export default function App() {
               >
                 {lang === 'ru' ? 'Обучение · 20 заданий' : 'Оқыту · 20 тапсырма'}
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeView === 'level1'}
+                onClick={openLevel1Tab}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeView === 'level1'
+                    ? 'bg-[#0D2B4E] text-white shadow-sm'
+                    : 'text-slate-700 hover:text-[#0D2B4E]'
+                }`}
+              >
+                {lang === 'ru' ? 'Уровень 1 · 118 стр.' : '1-деңгей · 118 бет'}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeView === 'level2'}
+                onClick={openLevel2Tab}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeView === 'level2'
+                    ? 'bg-emerald-700 text-white shadow-sm'
+                    : 'text-slate-700 hover:text-emerald-800'
+                }`}
+              >
+                {lang === 'ru' ? 'Уровень 2 · 98 стр.' : '2-деңгей · 98 бет'}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeView === 'level3'}
+                onClick={openLevel3Tab}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeView === 'level3'
+                    ? 'bg-violet-700 text-white shadow-sm'
+                    : 'text-slate-700 hover:text-violet-800'
+                }`}
+              >
+                {lang === 'ru' ? 'Уровень 3 · 114 стр.' : '3-деңгей · 114 бет'}
+              </button>
             </div>
 
             <div
               role="group"
-              aria-label="Выбор языка"
+              aria-label={lang === 'ru' ? 'Выбор языка' : 'Тілді таңдау'}
               className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5"
             >
               <button
                 type="button"
-                onClick={() => setLang('ru')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  lang === 'ru'
-                    ? 'bg-white text-[#0D2B4E] shadow-sm'
-                    : 'text-slate-600 hover:text-[#0D2B4E]'
-                }`}
-              >
-                РУС
-              </button>
-              <button
-                type="button"
                 onClick={() => setLang('kk')}
+                aria-pressed={lang === 'kk'}
                 className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   lang === 'kk'
                     ? 'bg-white text-[#0D2B4E] shadow-sm'
@@ -122,6 +198,18 @@ export default function App() {
                 }`}
               >
                 ҚАЗ
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('ru')}
+                aria-pressed={lang === 'ru'}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  lang === 'ru'
+                    ? 'bg-white text-[#0D2B4E] shadow-sm'
+                    : 'text-slate-600 hover:text-[#0D2B4E]'
+                }`}
+              >
+                РУС
               </button>
             </div>
           </div>
@@ -131,6 +219,21 @@ export default function App() {
       <main>
         {activeView === 'training' ? (
           <MentalTrainingTab
+            lang={lang}
+            onBackToInfo={() => setActiveView('info')}
+          />
+        ) : activeView === 'level1' ? (
+          <Level1BookView
+            lang={lang}
+            onBackToInfo={() => setActiveView('info')}
+          />
+        ) : activeView === 'level2' ? (
+          <Level2BookView
+            lang={lang}
+            onBackToInfo={() => setActiveView('info')}
+          />
+        ) : activeView === 'level3' ? (
+          <Level3BookView
             lang={lang}
             onBackToInfo={() => setActiveView('info')}
           />
@@ -159,7 +262,46 @@ export default function App() {
                       </p>
                     </div>
 
-                    <div className="mt-8 flex flex-wrap items-center gap-4">
+                    <div className="mt-8 flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={openLevel1Tab}
+                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0D2B4E] px-6 py-3.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#091E37] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D2B4E]"
+                      >
+                        <BookOpen className="h-4 w-4" />
+                        <span>
+                          {lang === 'ru'
+                            ? 'Уровень 1 (118 страниц книги)'
+                            : '1-деңгей (118 беттік кітап)'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={openLevel2Tab}
+                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-6 py-3.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-emerald-800 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                      >
+                        <BookOpen className="h-4 w-4" />
+                        <span>
+                          {lang === 'ru'
+                            ? 'Уровень 2 (98 страниц книги)'
+                            : '2-деңгей (98 беттік кітап)'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={openLevel3Tab}
+                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-violet-700 px-6 py-3.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-violet-800 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-700"
+                      >
+                        <BookOpen className="h-4 w-4" />
+                        <span>
+                          {lang === 'ru'
+                            ? 'Уровень 3 (114 страниц книги)'
+                            : '3-деңгей (114 беттік кітап)'}
+                        </span>
+                      </button>
+
                       <button
                         type="button"
                         onClick={openTrainingTab}
@@ -168,8 +310,8 @@ export default function App() {
                         <BookOpenCheck className="h-4 w-4" />
                         <span>
                           {lang === 'ru'
-                            ? 'Открыть обучение (20 заданий)'
-                            : 'Оқытуды бастау (20 тапсырма)'}
+                            ? 'Обучение (20 заданий)'
+                            : 'Оқыту (20 тапсырма)'}
                         </span>
                       </button>
 
@@ -180,8 +322,8 @@ export default function App() {
                       >
                         <span>
                           {lang === 'ru'
-                            ? 'Тренироваться на абакусе'
-                            : 'Абакуста жаттығу'}
+                            ? 'Абакус'
+                            : 'Абакус'}
                         </span>
                         <ArrowRight className="h-4 w-4" />
                       </button>
@@ -288,7 +430,11 @@ export default function App() {
                     <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5">
                       <ResilientImage
                         src={MEDIA_ASSETS.logo}
-                        alt="Логотип БҮРКІТ оқу орталығы"
+                        alt={
+                          lang === 'ru'
+                            ? 'Логотип БҮРКІТ оқу орталығы'
+                            : 'БҮРКІТ оқу орталығының логотипі'
+                        }
                         className="h-full w-full object-contain"
                       />
                     </div>
@@ -539,7 +685,7 @@ export default function App() {
                         {member.experience[lang]}
                       </div>
                       <h3 className="mt-1 text-lg font-bold text-white">
-                        {member.name}
+                        {member.name[lang]}
                       </h3>
                       <p className="mt-1 text-xs text-slate-300">
                         {member.role[lang]}
@@ -662,6 +808,27 @@ export default function App() {
                 className="font-semibold text-amber-300 hover:text-amber-200 cursor-pointer"
               >
                 {lang === 'ru' ? 'Обучение (20 заданий)' : 'Оқыту (20 тапсырма)'}
+              </button>
+              <button
+                type="button"
+                onClick={openLevel1Tab}
+                className="font-semibold text-white hover:text-amber-200 cursor-pointer"
+              >
+                {lang === 'ru' ? 'Уровень 1 (118 стр.)' : '1-деңгей (118 бет)'}
+              </button>
+              <button
+                type="button"
+                onClick={openLevel2Tab}
+                className="font-semibold text-emerald-300 hover:text-emerald-200 cursor-pointer"
+              >
+                {lang === 'ru' ? 'Уровень 2 (98 стр.)' : '2-деңгей (98 бет)'}
+              </button>
+              <button
+                type="button"
+                onClick={openLevel3Tab}
+                className="font-semibold text-violet-300 hover:text-violet-200 cursor-pointer"
+              >
+                {lang === 'ru' ? 'Уровень 3 (114 стр.)' : '3-деңгей (114 бет)'}
               </button>
               <button
                 type="button"

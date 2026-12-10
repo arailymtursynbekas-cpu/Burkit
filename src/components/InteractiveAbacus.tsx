@@ -314,7 +314,7 @@ export function InteractiveAbacus({
                     {lang === 'ru' ? 'Справа (умн.)' : 'Оң жақ (көб.)'}
                   </div>
                   <div className="font-mono text-lg font-bold text-slate-600 tabular-nums">
-                    {rightMultValue.toLocaleString('ru-RU')}
+                    {rightMultValue.toLocaleString(lang === 'ru' ? 'ru-RU' : 'kk-KZ')}
                   </div>
                 </div>
               )}
@@ -323,7 +323,7 @@ export function InteractiveAbacus({
                   {lang === 'ru' ? 'На абакусе' : 'Абакуста'}
                 </div>
                 <div className="font-mono text-2xl font-bold tracking-tight text-[#0D2B4E] tabular-nums sm:text-3xl">
-                  {totalValue.toLocaleString('ru-RU')}
+                  {totalValue.toLocaleString(lang === 'ru' ? 'ru-RU' : 'kk-KZ')}
                 </div>
               </div>
             </div>
@@ -653,7 +653,7 @@ export function InteractiveAbacus({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300'
               }`}
             >
-              {num.toLocaleString('ru-RU')}
+              {num.toLocaleString(lang === 'ru' ? 'ru-RU' : 'kk-KZ')}
             </button>
           ))}
         </div>
@@ -664,13 +664,13 @@ export function InteractiveAbacus({
               <span className="font-semibold text-emerald-700">
                 {lang === 'ru'
                   ? `Верно: ${target.toLocaleString('ru-RU')} набрано на абакусе`
-                  : `Дұрыс: абакуста ${target.toLocaleString('ru-RU')} құралды`}
+                  : `Дұрыс: абакуста ${target.toLocaleString('kk-KZ')} құралды`}
               </span>
             ) : (
               <span className="text-slate-600 tabular-nums">
                 {lang === 'ru'
                   ? `Цель: ${target.toLocaleString('ru-RU')}`
-                  : `Мақсат: ${target.toLocaleString('ru-RU')}`}
+                  : `Мақсат: ${target.toLocaleString('kk-KZ')}`}
               </span>
             )
           ) : unitMode === 'center' ? (

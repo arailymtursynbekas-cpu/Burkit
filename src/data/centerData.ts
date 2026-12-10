@@ -115,7 +115,7 @@ export const MENTAL_BENEFITS: BenefitItem[] = [
 
 export interface TeamMember {
   id: string;
-  name: string;
+  name: Record<Lang, string>;
   role: Record<Lang, string>;
   experience: Record<Lang, string>;
   specialty: Record<Lang, string>;
@@ -125,7 +125,10 @@ export interface TeamMember {
 export const TEAM: TeamMember[] = [
   {
     id: 'arailym',
-    name: 'Арайлым Асылханқызы',
+    name: {
+      ru: 'Арайлым Асылханқызы',
+      kk: 'Арайлым Асылханқызы',
+    },
     role: {
       ru: 'Руководитель и ведущий тренер по ментальной арифметике',
       kk: 'Жетекші және менталды арифметика бойынша бас жаттықтырушы',
@@ -139,7 +142,10 @@ export const TEAM: TeamMember[] = [
   },
   {
     id: 'olympiad-mentor',
-    name: 'Наставники БҮРКІТ',
+    name: {
+      ru: 'Наставники БҮРКІТ',
+      kk: 'БҮРКІТ ұстаздары',
+    },
     role: {
       ru: 'Тренеры по ментальной арифметике на базе абакуса',
       kk: 'Абакус негізіндегі менталды арифметика жаттықтырушылары',
