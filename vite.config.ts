@@ -79,20 +79,11 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,svg,woff,woff2,mjs}'],
           globIgnores: ['**/4____fe436829.pdf'],
           navigateFallback: '/index.html',
+          navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
-              urlPattern: /\/assets\/aistudio\/.*\.pdf$/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'workbooks-pdf-cache',
-                expiration: {
-                  maxEntries: 6,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
+              urlPattern: /^\/api\/.*/i,
+              handler: 'NetworkOnly',
             },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

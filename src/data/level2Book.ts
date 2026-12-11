@@ -4,7 +4,7 @@ import { LEVEL2_PAGES_PART1 } from './level2PagesPart1';
 import { LEVEL2_PAGES_PART2 } from './level2PagesPart2';
 import { LEVEL2_PAGES_PART3 } from './level2PagesPart3';
 
-export const LEVEL2_PDF_URL = '/assets/aistudio/2____14a4e085.pdf';
+export const LEVEL2_PDF_URL = '/api/books/level2/pdf';
 
 export const LEVEL2_PAGES: BookPage[] = [
   ...LEVEL2_PAGES_PART1,

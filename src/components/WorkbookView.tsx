@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -8,6 +8,9 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  Cloud,
+  CloudOff,
   FileText,
   PenTool,
   Play,
@@ -18,9 +21,13 @@ import {
 } from 'lucide-react';
 import { Lang } from '../data/centerData';
 import {
+  AttemptEntry,
   ChapterRange,
+  ItemProgressDetail,
+  LevelProgressState,
   PageProgressRecord,
   WorkbookProgressMap,
+  formatStepsInline,
   getGradableItemsForPage,
   isGradableBookPage,
 } from '../data/level1Book';
@@ -33,6 +40,7 @@ import {
 import { BookAbacusFigure } from './BookAbacusFigure';
 import { InteractiveAbacus } from './InteractiveAbacus';
 import { PdfPageCanvas } from './PdfPageCanvas';
+import { useAuth } from '../context/AuthContext';
 
 export interface WorkbookConfig {
   level: 1 | 2 | 3;
@@ -220,22 +228,77 @@ function generateDictationColumns(pageNumber: number, level: 1 | 2 | 3): Arithme
   return cols;
 }
 
+function formatSecondsMMSS(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function getExpectedAnswerDisplay(item: GradableItem): string {
+  if (item.inputType === 'text') {
+    return item.expectedTextAnswers?.[0] ?? '';
+  }
+  return String(item.expectedAnswer);
+}
+
+function mergePageRecord(
+  localRec: PageProgressRecord | undefined,
+  serverRec: PageProgressRecord | undefined
+): PageProgressRecord | undefined {
+  if (!localRec) return serverRec;
+  if (!serverRec) return localRec;
+
+  const localTs = localRec.lastUpdatedAt || localRec.submittedAt || '';
+  const serverTs = serverRec.lastUpdatedAt || serverRec.submittedAt || '';
+
+  let winner = serverRec;
+  if (localRec.submitted && !serverRec.submitted) {
+    winner = localRec;
+  } else if (!localRec.submitted && serverRec.submitted) {
+    winner = serverRec;
+  } else if (localTs && (!serverTs || localTs > serverTs)) {
+    winner = localRec;
+  }
+
+  return {
+    ...winner,
+    timeSpentSeconds: Math.max(
+      localRec.timeSpentSeconds ?? 0,
+      serverRec.timeSpentSeconds ?? 0
+    ),
+  };
+}
+
 export function WorkbookView({ lang, config, onBackToInfo }: WorkbookViewProps) {
   const totalPages = config.pages.length;
   const isEmerald = config.tableTheme === 'emerald';
   const isViolet = config.tableTheme === 'violet';
 
+  const { user, authFetch } = useAuth();
+  const isStudent = user?.role === 'student';
+  const userScope = user?.username ?? 'guest';
+  const scopedStorageKey = `${config.storageKey}_${userScope}`;
+  const scopedCurrentPageKey = `${config.currentPageKey}_${userScope}`;
+  const levelApiId = `level${config.level}` as const;
+
   const [currentPageNum, setCurrentPageNum] = useState<number>(() =>
-    loadInitialPageNumber(config.currentPageKey, totalPages)
+    loadInitialPageNumber(scopedCurrentPageKey, totalPages)
   );
   const [pageJumpInput, setPageJumpInput] = useState<string>(() =>
-    String(loadInitialPageNumber(config.currentPageKey, totalPages))
+    String(loadInitialPageNumber(scopedCurrentPageKey, totalPages))
   );
   const [progressMap, setProgressMap] = useState<WorkbookProgressMap>(() =>
-    loadInitialProgress(config.storageKey)
+    loadInitialProgress(scopedStorageKey)
   );
   const [viewTab, setViewTab] = useState<ViewTab>('interactive');
   const [showAbacusHelper, setShowAbacusHelper] = useState<boolean>(false);
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'saving' | 'saved' | 'offline'>('idle');
+  const [displayPageSeconds, setDisplayPageSeconds] = useState<number>(0);
 
   // Error correction ("Работа над ошибками") state for active page
   const [correctionMode, setCorrectionMode] = useState<boolean>(false);
@@ -266,6 +329,15 @@ export function WorkbookView({ lang, config, onBackToInfo }: WorkbookViewProps) 
 
   const resultBannerRef = useRef<HTMLDivElement | null>(null);
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const serverHydratedRef = useRef<boolean>(false);
+  const pendingPagesRef = useRef<Record<string, PageProgressRecord | null>>({});
+  const debounceSyncTimerRef = useRef<number | null>(null);
+  const latestPageNumRef = useRef<number>(currentPageNum);
+  const latestProgressMapRef = useRef<WorkbookProgressMap>(progressMap);
+  const livePageSecondsRef = useRef<number>(0);
+
+  latestPageNumRef.current = currentPageNum;
+  latestProgressMapRef.current = progressMap;
 
   const page: BookPage = config.pages[currentPageNum - 1] ?? config.pages[0];
   const gradableItems = useMemo(() => getGradableItemsForPage(page, lang), [page, lang]);
@@ -283,24 +355,247 @@ export function WorkbookView({ lang, config, onBackToInfo }: WorkbookViewProps) 
     [currentRecord]
   );
 
-  // Persist progress & current page
+  // Push dirty pages + currentPageNum to server database
+  const flushProgressToServer = useCallback(
+    async (overridePageNum?: number, keepalive = false) => {
+      if (!user || !serverHydratedRef.current) return;
+      const pageToSave = overridePageNum ?? latestPageNumRef.current;
+      const pending = { ...pendingPagesRef.current };
+      pendingPagesRef.current = {};
+
+      if (debounceSyncTimerRef.current !== null) {
+        window.clearTimeout(debounceSyncTimerRef.current);
+        debounceSyncTimerRef.current = null;
+      }
+
+      setSyncStatus('saving');
+      try {
+        const res = await authFetch(`/api/progress/${levelApiId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            currentPage: pageToSave,
+            pages: pending,
+          }),
+          keepalive,
+        });
+        if (res.ok) {
+          setSyncStatus('saved');
+        } else {
+          // Put pending back on failure so next sync retries
+          pendingPagesRef.current = { ...pending, ...pendingPagesRef.current };
+          setSyncStatus('offline');
+        }
+      } catch {
+        pendingPagesRef.current = { ...pending, ...pendingPagesRef.current };
+        setSyncStatus('offline');
+      }
+    },
+    [authFetch, levelApiId, user]
+  );
+
+  const scheduleServerSync = useCallback(
+    (pageNumKey?: number, record?: PageProgressRecord | null, immediate = false) => {
+      if (pageNumKey !== undefined && record !== undefined) {
+        pendingPagesRef.current[String(pageNumKey)] = record;
+      }
+      if (!serverHydratedRef.current) return;
+      if (immediate) {
+        void flushProgressToServer();
+        return;
+      }
+      if (debounceSyncTimerRef.current !== null) {
+        window.clearTimeout(debounceSyncTimerRef.current);
+      }
+      debounceSyncTimerRef.current = window.setTimeout(() => {
+        debounceSyncTimerRef.current = null;
+        void flushProgressToServer();
+      }, 900);
+    },
+    [flushProgressToServer]
+  );
+
+  // Hydrate cross-device progress from server on mount / user switch
+  useEffect(() => {
+    let cancelled = false;
+    serverHydratedRef.current = false;
+    pendingPagesRef.current = {};
+
+    const localMap = loadInitialProgress(scopedStorageKey);
+    const localPage = loadInitialPageNumber(scopedCurrentPageKey, totalPages);
+    setProgressMap(localMap);
+    setCurrentPageNum(localPage);
+    setPageJumpInput(String(localPage));
+
+    if (!user) return;
+
+    void (async () => {
+      try {
+        const res = await authFetch(`/api/progress/${levelApiId}`);
+        if (!res.ok || cancelled) {
+          serverHydratedRef.current = true;
+          return;
+        }
+        const data = (await res.json()) as { progress?: LevelProgressState };
+        if (cancelled) return;
+        const serverState = data.progress;
+        const merged: WorkbookProgressMap = {};
+        const serverPages = serverState?.pages ?? {};
+
+        const allPageKeys = new Set<string>([
+          ...Object.keys(localMap),
+          ...Object.keys(serverPages),
+        ]);
+
+        const pagesToUpload: Record<string, PageProgressRecord> = {};
+        for (const k of allPageKeys) {
+          const pNum = Number(k);
+          if (!Number.isInteger(pNum) || pNum < 1 || pNum > totalPages) continue;
+          const localRec = localMap[pNum];
+          const serverRec = serverPages[String(pNum)];
+          const resolved = mergePageRecord(localRec, serverRec);
+          if (resolved) {
+            merged[pNum] = resolved;
+            if (!serverRec || resolved !== serverRec) {
+              pagesToUpload[String(pNum)] = resolved;
+            }
+          }
+        }
+
+        const serverPage = serverState?.currentPage ?? 1;
+        const hasServerData =
+          Object.keys(serverPages).length > 0 || serverPage > 1;
+        const targetPage = hasServerData
+          ? Math.max(1, Math.min(totalPages, serverPage))
+          : localPage;
+
+        setProgressMap(merged);
+        setCurrentPageNum(targetPage);
+        setPageJumpInput(String(targetPage));
+        const activeSeconds = merged[targetPage]?.timeSpentSeconds ?? 0;
+        livePageSecondsRef.current = activeSeconds;
+        setDisplayPageSeconds(activeSeconds);
+
+        serverHydratedRef.current = true;
+        setSyncStatus('saved');
+
+        // Push any newer offline local records up to server
+        if (Object.keys(pagesToUpload).length > 0 || (!hasServerData && localPage > 1)) {
+          pendingPagesRef.current = pagesToUpload;
+          void flushProgressToServer(targetPage);
+        }
+      } catch {
+        if (!cancelled) {
+          serverHydratedRef.current = true;
+          setSyncStatus('offline');
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (debounceSyncTimerRef.current !== null) {
+        window.clearTimeout(debounceSyncTimerRef.current);
+      }
+    };
+  }, [authFetch, flushProgressToServer, levelApiId, scopedCurrentPageKey, scopedStorageKey, totalPages, user]);
+
+  // Persist local offline cache & current page per user
   useEffect(() => {
     try {
-      localStorage.setItem(config.storageKey, JSON.stringify(progressMap));
+      localStorage.setItem(scopedStorageKey, JSON.stringify(progressMap));
     } catch {
       // ignore
     }
-  }, [config.storageKey, progressMap]);
+  }, [scopedStorageKey, progressMap]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(config.currentPageKey, String(currentPageNum));
+      localStorage.setItem(scopedCurrentPageKey, String(currentPageNum));
     } catch {
       // ignore
     }
-  }, [config.currentPageKey, currentPageNum]);
+  }, [scopedCurrentPageKey, currentPageNum]);
 
-  // Reset transient page UI state on page turn
+  // Helper to commit accumulated seconds onto the current page record
+  const commitActiveTimeToMap = useCallback(
+    (pageNumToCommit: number, secondsValue: number, immediateSync = false) => {
+      const rounded = Math.max(0, Math.round(secondsValue));
+      setProgressMap((prev) => {
+        const existing = prev[pageNumToCommit];
+        if (!existing && rounded < 2) return prev;
+        const prevSec = existing?.timeSpentSeconds ?? 0;
+        if (rounded <= prevSec) return prev;
+        const now = new Date().toISOString();
+        const updated: PageProgressRecord = existing
+          ? {
+              ...existing,
+              timeSpentSeconds: rounded,
+              lastUpdatedAt: now,
+            }
+          : {
+              answers: {},
+              submitted: false,
+              correctKeys: [],
+              wrongKeys: [],
+              scoreCorrect: 0,
+              scoreTotal: 0,
+              mistakesCorrected: false,
+              startedAt: now,
+              lastUpdatedAt: now,
+              timeSpentSeconds: rounded,
+            };
+        pendingPagesRef.current[String(pageNumToCommit)] = updated;
+        return {
+          ...prev,
+          [pageNumToCommit]: updated,
+        };
+      });
+      if (immediateSync) {
+        void flushProgressToServer(latestPageNumRef.current);
+      }
+    },
+    [flushProgressToServer]
+  );
+
+  // Sync live seconds timer when switching pages
+  useEffect(() => {
+    const initialSec = latestProgressMapRef.current[currentPageNum]?.timeSpentSeconds ?? 0;
+    livePageSecondsRef.current = initialSec;
+    setDisplayPageSeconds(initialSec);
+  }, [currentPageNum]);
+
+  // Active 1s page timer & 15s periodic commit + flush on tab hide / unmount
+  useEffect(() => {
+    let ticksSinceCommit = 0;
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      livePageSecondsRef.current += 1;
+      setDisplayPageSeconds(livePageSecondsRef.current);
+      ticksSinceCommit += 1;
+      if (ticksSinceCommit >= 15) {
+        ticksSinceCommit = 0;
+        commitActiveTimeToMap(latestPageNumRef.current, livePageSecondsRef.current, true);
+      }
+    }, 1000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        commitActiveTimeToMap(latestPageNumRef.current, livePageSecondsRef.current, false);
+        void flushProgressToServer(latestPageNumRef.current, true);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      commitActiveTimeToMap(latestPageNumRef.current, livePageSecondsRef.current, false);
+      void flushProgressToServer(latestPageNumRef.current, true);
+    };
+  }, [commitActiveTimeToMap, flushProgressToServer]);
+
+  // Reset transient page UI state on page turn & restore saved dictation state if any
   useEffect(() => {
     setPageJumpInput(String(currentPageNum));
     setCorrectionMode(false);
@@ -316,13 +611,31 @@ export function WorkbookView({ lang, config, onBackToInfo }: WorkbookViewProps) 
     setDictationRunning(false);
     setDictationColIdx(0);
     setDictationStepIdx(0);
-    setDictationInputs({});
-    setDictationSubmitted(false);
-    setDictationCorrectionMode(false);
-    setDictationCorrectionInputs({});
-    setDictationCorrectionSolved(new Set());
-    setDictationCorrectionError({});
-  }, [currentPageNum]);
+
+    const saved = latestProgressMapRef.current[currentPageNum];
+    if (page.kind === 'dictation' && saved?.submitted) {
+      const restoredInputs: Record<number, string> = {};
+      for (const [k, v] of Object.entries(saved.answers ?? {})) {
+        const colId = Number(k.replace('dict-', ''));
+        if (Number.isInteger(colId)) {
+          restoredInputs[colId] = v;
+        }
+      }
+      setDictationInputs(restoredInputs);
+      setDictationSubmitted(true);
+      setDictationCorrectionMode(false);
+      setDictationCorrectionInputs({});
+      setDictationCorrectionSolved(new Set());
+      setDictationCorrectionError({});
+    } else {
+      setDictationInputs({});
+      setDictationSubmitted(false);
+      setDictationCorrectionMode(false);
+      setDictationCorrectionInputs({});
+      setDictationCorrectionSolved(new Set());
+      setDictationCorrectionError({});
+    }
+  }, [currentPageNum, page.kind]);
 
   const dictationColumns = useMemo(
     () =>
@@ -380,7 +693,10 @@ export function WorkbookView({ lang, config, onBackToInfo }: WorkbookViewProps) 
 
   const goToPage = (target: number) => {
     const clamped = Math.max(1, Math.min(totalPages, Math.round(target)));
+    commitActiveTimeToMap(currentPageNum, livePageSecondsRef.current, false);
+    latestPageNumRef.current = clamped;
     setCurrentPageNum(clamped);
+    void flushProgressToServer(clamped);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -404,6 +720,11 @@ export function WorkbookView({ lang, config, onBackToInfo }: WorkbookViewProps) 
       inputType === 'text'
         ? val.replace(/[^\p{L}\s-]/gu, '').slice(0, 24)
         : val.replace(/[^\d-]/g, '').slice(0, 4);
+    const now = new Date().toISOString();
+    const elapsedSec = Math.max(
+      latestProgressMapRef.current[page.pageNumber]?.timeSpentSeconds ?? 0,
+      Math.round(livePageSecondsRef.current)
+    );
     setProgressMap((prev) => {
       const existing = prev[page.pageNumber] ?? {
         answers: {},
@@ -413,13 +734,19 @@ export function WorkbookView({ lang, config, onBackToInfo }: WorkbookViewProps) 
         scoreCorrect: 0,
         scoreTotal: gradableItems.length,
         mistakesCorrected: false,
+        startedAt: now,
       };
+      const updatedRecord: PageProgressRecord = {
+        ...existing,
+        answers: { ...existing.answers, [itemKey]: clean },
+        startedAt: existing.startedAt ?? now,
+        lastUpdatedAt: now,
+        timeSpentSeconds: elapsedSec,
+      };
+      scheduleServerSync(page.pageNumber, updatedRecord, false);
       return {
         ...prev,
-        [page.pageNumber]: {
-          ...existing,
-          answers: { ...existing.answers, [itemKey]: clean },
-        },
+        [page.pageNumber]: updatedRecord,
       };
     });
   };
@@ -444,50 +771,92 @@ export function WorkbookView({ lang, config, onBackToInfo }: WorkbookViewProps) 
     }
   };
 
-  // «Завершить» button handler — grades entire page automatically
+  // «Завершить» button handler — grades entire page automatically & stores full attempt telemetry
   const handleFinishPage = () => {
+    const now = new Date().toISOString();
+    const elapsedSec = Math.max(
+      currentRecord?.timeSpentSeconds ?? 0,
+      Math.round(livePageSecondsRef.current)
+    );
+
     if (!isGradable) {
-      setProgressMap((prev) => ({
-        ...prev,
-        [page.pageNumber]: {
-          answers: prev[page.pageNumber]?.answers ?? {},
-          submitted: true,
-          correctKeys: [],
-          wrongKeys: [],
-          scoreCorrect: 0,
-          scoreTotal: 0,
-          mistakesCorrected: true,
-          practiceCompleted: true,
-        },
-      }));
+      const updatedRecord: PageProgressRecord = {
+        answers: currentRecord?.answers ?? {},
+        submitted: true,
+        correctKeys: [],
+        wrongKeys: [],
+        initialWrongKeys: [],
+        fixedKeys: [],
+        scoreCorrect: 0,
+        scoreTotal: 0,
+        mistakesCorrected: true,
+        practiceCompleted: true,
+        startedAt: currentRecord?.startedAt ?? now,
+        submittedAt: now,
+        lastUpdatedAt: now,
+        timeSpentSeconds: elapsedSec,
+      };
+      setProgressMap((prev) => ({ ...prev, [page.pageNumber]: updatedRecord }));
+      scheduleServerSync(page.pageNumber, updatedRecord, true);
       return;
     }
 
     const correctKeys: string[] = [];
     const wrongKeys: string[] = [];
+    const itemDetails: Record<string, ItemProgressDetail> = {};
 
     for (const item of gradableItems) {
-      const raw = answers[item.key] ?? '';
-      if (isItemAnswerCorrect(item, raw)) {
+      const raw = (answers[item.key] ?? '').trim();
+      const ok = isItemAnswerCorrect(item, raw);
+      if (ok) {
         correctKeys.push(item.key);
       } else {
         wrongKeys.push(item.key);
       }
+      const attempt: AttemptEntry = {
+        answer: raw,
+        isCorrect: ok,
+        timestamp: now,
+        mode: 'initial',
+      };
+      itemDetails[item.key] = {
+        itemKey: item.key,
+        label: item.label,
+        promptDisplay: item.promptDisplay,
+        expectedAnswer: getExpectedAnswerDisplay(item),
+        studentAnswer: raw,
+        isCorrect: ok,
+        hadErrorInitially: !ok,
+        fixedInCorrection: false,
+        attemptsCount: 1,
+        attemptHistory: [attempt],
+        lastAttemptAt: now,
+      };
     }
+
+    const updatedRecord: PageProgressRecord = {
+      answers,
+      submitted: true,
+      correctKeys,
+      wrongKeys,
+      initialWrongKeys: [...wrongKeys],
+      fixedKeys: [],
+      scoreCorrect: correctKeys.length,
+      scoreTotal: gradableItems.length,
+      mistakesCorrected: wrongKeys.length === 0,
+      practiceCompleted: true,
+      startedAt: currentRecord?.startedAt ?? now,
+      submittedAt: now,
+      lastUpdatedAt: now,
+      timeSpentSeconds: elapsedSec,
+      itemDetails,
+    };
 
     setProgressMap((prev) => ({
       ...prev,
-      [page.pageNumber]: {
-        answers,
-        submitted: true,
-        correctKeys,
-        wrongKeys,
-        scoreCorrect: correctKeys.length,
-        scoreTotal: gradableItems.length,
-        mistakesCorrected: wrongKeys.length === 0,
-        practiceCompleted: true,
-      },
+      [page.pageNumber]: updatedRecord,
     }));
+    scheduleServerSync(page.pageNumber, updatedRecord, true);
 
     setCorrectionMode(false);
     setCorrectionInputs({});
@@ -500,11 +869,15 @@ export function WorkbookView({ lang, config, onBackToInfo }: WorkbookViewProps) 
   };
 
   const handleResetPage = () => {
+    if (isStudent) return;
     setProgressMap((prev) => {
       const next = { ...prev };
       delete next[page.pageNumber];
       return next;
     });
+    livePageSecondsRef.current = 0;
+    setDisplayPageSeconds(0);
+    scheduleServerSync(page.pageNumber, null, true);
     setCorrectionMode(false);
     setCorrectionInputs({});
     setCorrectionSolvedKeys(new Set());
@@ -519,63 +892,128 @@ export function WorkbookView({ lang, config, onBackToInfo }: WorkbookViewProps) 
     window.scrollTo({ top: 140, behavior: 'smooth' });
   };
 
-  const handleCheckCorrectionItem = (item: GradableItem) => {
-    const raw = correctionInputs[item.key] ?? '';
-    if (isItemAnswerCorrect(item, raw)) {
-      const nextSolved = new Set(correctionSolvedKeys);
-      nextSolved.add(item.key);
-      setCorrectionSolvedKeys(nextSolved);
-      setCorrectionFeedback((prev) => ({ ...prev, [item.key]: 'right' }));
+  const applyCorrectionAttempts = (attempts: Array<{ item: GradableItem; raw: string }>) => {
+    if (attempts.length === 0) return;
+    const now = new Date().toISOString();
+    const elapsedSec = Math.max(
+      latestProgressMapRef.current[page.pageNumber]?.timeSpentSeconds ?? 0,
+      Math.round(livePageSecondsRef.current)
+    );
 
-      const allFixed = (currentRecord?.wrongKeys ?? []).every((k) => nextSolved.has(k));
-      if (allFixed) {
-        setProgressMap((prev) => {
-          const rec = prev[page.pageNumber];
-          if (!rec) return prev;
-          return {
-            ...prev,
-            [page.pageNumber]: {
-              ...rec,
-              mistakesCorrected: true,
-            },
-          };
-        });
-      }
-    } else {
-      setCorrectionFeedback((prev) => ({ ...prev, [item.key]: 'wrong' }));
-    }
-  };
-
-  const handleCheckAllCorrections = () => {
-    const wrongItems = gradableItems.filter((it) => wrongKeySet.has(it.key));
     const nextSolved = new Set(correctionSolvedKeys);
     const nextFeedback: Record<string, 'wrong' | 'right'> = { ...correctionFeedback };
 
-    for (const item of wrongItems) {
-      if (nextSolved.has(item.key)) continue;
-      const raw = correctionInputs[item.key] ?? '';
-      if (isItemAnswerCorrect(item, raw)) {
-        nextSolved.add(item.key);
-        nextFeedback[item.key] = 'right';
-      } else if (raw.trim() !== '') {
-        nextFeedback[item.key] = 'wrong';
+    setProgressMap((prev) => {
+      const rec = prev[page.pageNumber];
+      if (!rec) return prev;
+
+      const nextAnswers = { ...rec.answers };
+      const correctSet = new Set(rec.correctKeys ?? []);
+      const wrongSet = new Set(rec.wrongKeys ?? []);
+      const fixedSet = new Set(rec.fixedKeys ?? []);
+      const initialWrongKeys =
+        rec.initialWrongKeys ?? [...(rec.wrongKeys ?? []), ...(rec.fixedKeys ?? [])];
+      const nextDetails: Record<string, ItemProgressDetail> = {
+        ...(rec.itemDetails ?? {}),
+      };
+
+      for (const { item, raw } of attempts) {
+        const trimmed = raw.trim();
+        const isRight = isItemAnswerCorrect(item, trimmed);
+
+        const prevDetail = nextDetails[item.key] ?? {
+          itemKey: item.key,
+          label: item.label,
+          promptDisplay: item.promptDisplay,
+          expectedAnswer: getExpectedAnswerDisplay(item),
+          studentAnswer: rec.answers[item.key] ?? '',
+          isCorrect: false,
+          hadErrorInitially: true,
+          fixedInCorrection: false,
+          attemptsCount: 1,
+          attemptHistory: [
+            {
+              answer: rec.answers[item.key] ?? '',
+              isCorrect: false,
+              timestamp: rec.submittedAt || now,
+              mode: 'initial' as const,
+            },
+          ],
+          lastAttemptAt: rec.submittedAt || now,
+        };
+
+        const nextHistory: AttemptEntry[] = [
+          ...prevDetail.attemptHistory,
+          {
+            answer: trimmed,
+            isCorrect: isRight,
+            timestamp: now,
+            mode: 'correction',
+          },
+        ];
+
+        nextDetails[item.key] = {
+          ...prevDetail,
+          studentAnswer: trimmed,
+          isCorrect: isRight || prevDetail.isCorrect,
+          fixedInCorrection: isRight || prevDetail.fixedInCorrection,
+          attemptsCount: prevDetail.attemptsCount + 1,
+          attemptHistory: nextHistory,
+          lastAttemptAt: now,
+        };
+
+        if (isRight) {
+          nextSolved.add(item.key);
+          nextFeedback[item.key] = 'right';
+          correctSet.add(item.key);
+          fixedSet.add(item.key);
+          wrongSet.delete(item.key);
+          nextAnswers[item.key] = trimmed;
+        } else {
+          nextFeedback[item.key] = 'wrong';
+        }
       }
-    }
+
+      const nextCorrectKeys = Array.from(correctSet);
+      const nextWrongKeys = Array.from(wrongSet);
+      const updatedRecord: PageProgressRecord = {
+        ...rec,
+        answers: nextAnswers,
+        correctKeys: nextCorrectKeys,
+        wrongKeys: nextWrongKeys,
+        initialWrongKeys,
+        fixedKeys: Array.from(fixedSet),
+        scoreCorrect: nextCorrectKeys.length,
+        mistakesCorrected: nextWrongKeys.length === 0,
+        lastUpdatedAt: now,
+        timeSpentSeconds: elapsedSec,
+        itemDetails: nextDetails,
+      };
+
+      scheduleServerSync(page.pageNumber, updatedRecord, true);
+      return {
+        ...prev,
+        [page.pageNumber]: updatedRecord,
+      };
+    });
 
     setCorrectionSolvedKeys(nextSolved);
     setCorrectionFeedback(nextFeedback);
+  };
 
-    const allFixed = wrongItems.every((it) => nextSolved.has(it.key));
-    if (allFixed) {
-      setProgressMap((prev) => {
-        const rec = prev[page.pageNumber];
-        if (!rec) return prev;
-        return {
-          ...prev,
-          [page.pageNumber]: { ...rec, mistakesCorrected: true },
-        };
-      });
-    }
+  const handleCheckCorrectionItem = (item: GradableItem) => {
+    const raw = correctionInputs[item.key] ?? '';
+    applyCorrectionAttempts([{ item, raw }]);
+  };
+
+  const handleCheckAllCorrections = () => {
+    const wrongItemsNow = gradableItems.filter(
+      (it) => wrongKeySet.has(it.key) && !correctionSolvedKeys.has(it.key)
+    );
+    const toCheck = wrongItemsNow
+      .map((item) => ({ item, raw: correctionInputs[item.key] ?? '' }))
+      .filter(({ raw }) => raw.trim() !== '');
+    applyCorrectionAttempts(toCheck);
   };
 
   const orderedPageKeys = useMemo(
@@ -723,13 +1161,17 @@ export function WorkbookView({ lang, config, onBackToInfo }: WorkbookViewProps) 
   };
 
   // Focus error-correction view ("Работа над ошибками")
+  // Keep solved items visible during current correction session, while persisting unfixed ones only
   const wrongItems = useMemo(
-    () => gradableItems.filter((it) => wrongKeySet.has(it.key)),
-    [gradableItems, wrongKeySet]
+    () =>
+      gradableItems.filter(
+        (it) => wrongKeySet.has(it.key) || (correctionMode && correctionSolvedKeys.has(it.key))
+      ),
+    [gradableItems, wrongKeySet, correctionMode, correctionSolvedKeys]
   );
   const remainingWrongCount = useMemo(
-    () => wrongItems.filter((it) => !correctionSolvedKeys.has(it.key)).length,
-    [wrongItems, correctionSolvedKeys]
+    () => gradableItems.filter((it) => wrongKeySet.has(it.key) && !correctionSolvedKeys.has(it.key)).length,
+    [gradableItems, wrongKeySet, correctionSolvedKeys]
   );
 
   // Helper to show Sudoku row/column context inside "Работа над ошибками"
@@ -797,21 +1239,47 @@ export function WorkbookView({ lang, config, onBackToInfo }: WorkbookViewProps) 
             </p>
           </div>
 
-          <div className="grid grid-cols-2 divide-x divide-slate-200 rounded-xl border border-slate-200 bg-white">
-            <div className="px-4 py-2.5 text-right">
-              <div className="text-[11px] font-medium text-slate-500">
-                {lang === 'ru' ? 'Пройдено страниц' : 'Өтілген бет'}
-              </div>
-              <div className="font-mono text-lg font-bold text-[#0D2B4E] tabular-nums">
-                {bookStats.completedPages} / {totalPages}
-              </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-600">
+              <Clock className="h-3.5 w-3.5 text-[#0D2B4E]" />
+              <span className="font-mono font-semibold text-[#0D2B4E] tabular-nums">
+                {formatSecondsMMSS(displayPageSeconds)}
+              </span>
+              <span className="text-slate-300">|</span>
+              {syncStatus === 'saving' ? (
+                <span className="inline-flex items-center gap-1 text-amber-700 font-semibold">
+                  <RefreshCw className="h-3 w-3 animate-spin" />
+                  <span>{lang === 'ru' ? 'Сохранение...' : 'Сақталуда...'}</span>
+                </span>
+              ) : syncStatus === 'offline' ? (
+                <span className="inline-flex items-center gap-1 text-slate-500 font-semibold">
+                  <CloudOff className="h-3 w-3" />
+                  <span>{lang === 'ru' ? 'Локально' : 'Жергілікті'}</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
+                  <Cloud className="h-3 w-3" />
+                  <span>{lang === 'ru' ? 'Сохранено' : 'Сақталды'}</span>
+                </span>
+              )}
             </div>
-            <div className="px-4 py-2.5 text-right">
-              <div className="text-[11px] font-medium text-slate-500">
-                {lang === 'ru' ? 'Верных ответов' : 'Дұрыс жауап'}
+
+            <div className="grid grid-cols-2 divide-x divide-slate-200 rounded-xl border border-slate-200 bg-white">
+              <div className="px-4 py-2.5 text-right">
+                <div className="text-[11px] font-medium text-slate-500">
+                  {lang === 'ru' ? 'Пройдено страниц' : 'Өтілген бет'}
+                </div>
+                <div className="font-mono text-lg font-bold text-[#0D2B4E] tabular-nums">
+                  {bookStats.completedPages} / {totalPages}
+                </div>
               </div>
-              <div className="font-mono text-lg font-bold text-emerald-700 tabular-nums">
-                {bookStats.totalCorrect}
+              <div className="px-4 py-2.5 text-right">
+                <div className="text-[11px] font-medium text-slate-500">
+                  {lang === 'ru' ? 'Верных ответов' : 'Дұрыс жауап'}
+                </div>
+                <div className="font-mono text-lg font-bold text-emerald-700 tabular-nums">
+                  {bookStats.totalCorrect}
+                </div>
               </div>
             </div>
           </div>
@@ -1430,24 +1898,70 @@ export function WorkbookView({ lang, config, onBackToInfo }: WorkbookViewProps) 
                           <button
                             type="button"
                             onClick={() => {
-                              const correctCount = dictationColumns.filter((c) => {
+                              const now = new Date().toISOString();
+                              const elapsedSec = Math.max(
+                                currentRecord?.timeSpentSeconds ?? 0,
+                                Math.round(livePageSecondsRef.current)
+                              );
+                              const nextAnswers: Record<string, string> = {};
+                              const correctKeys: string[] = [];
+                              const wrongKeys: string[] = [];
+                              const itemDetails: Record<string, ItemProgressDetail> = {};
+
+                              for (const c of dictationColumns) {
+                                const key = `dict-${c.id}`;
                                 const raw = (dictationInputs[c.id] ?? '').trim();
-                                return raw !== '' && Number(raw) === computeStepsAnswer(c.steps);
-                              }).length;
+                                const expected = computeStepsAnswer(c.steps);
+                                const ok = raw !== '' && Number(raw) === expected;
+                                nextAnswers[key] = raw;
+                                if (ok) correctKeys.push(key);
+                                else wrongKeys.push(key);
+                                itemDetails[key] = {
+                                  itemKey: key,
+                                  label: `Диктант №${c.id}`,
+                                  promptDisplay: formatStepsInline(c.steps),
+                                  expectedAnswer: String(expected),
+                                  studentAnswer: raw,
+                                  isCorrect: ok,
+                                  hadErrorInitially: !ok,
+                                  fixedInCorrection: false,
+                                  attemptsCount: 1,
+                                  attemptHistory: [
+                                    {
+                                      answer: raw,
+                                      isCorrect: ok,
+                                      timestamp: now,
+                                      mode: 'initial',
+                                    },
+                                  ],
+                                  lastAttemptAt: now,
+                                };
+                              }
+
+                              const updatedRecord: PageProgressRecord = {
+                                answers: nextAnswers,
+                                submitted: true,
+                                correctKeys,
+                                wrongKeys,
+                                initialWrongKeys: [...wrongKeys],
+                                fixedKeys: [],
+                                scoreCorrect: correctKeys.length,
+                                scoreTotal: dictationColumns.length,
+                                mistakesCorrected: wrongKeys.length === 0,
+                                practiceCompleted: true,
+                                startedAt: currentRecord?.startedAt ?? now,
+                                submittedAt: now,
+                                lastUpdatedAt: now,
+                                timeSpentSeconds: elapsedSec,
+                                itemDetails,
+                              };
+
                               setDictationSubmitted(true);
                               setProgressMap((prev) => ({
                                 ...prev,
-                                [page.pageNumber]: {
-                                  answers: {},
-                                  submitted: true,
-                                  correctKeys: [],
-                                  wrongKeys: [],
-                                  scoreCorrect: correctCount,
-                                  scoreTotal: dictationColumns.length,
-                                  mistakesCorrected: correctCount === dictationColumns.length,
-                                  practiceCompleted: true,
-                                },
+                                [page.pageNumber]: updatedRecord,
                               }));
+                              scheduleServerSync(page.pageNumber, updatedRecord, true);
                             }}
                             className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#D97706] px-6 text-sm font-bold text-white hover:bg-[#B45309] cursor-pointer"
                           >
@@ -1483,20 +1997,28 @@ export function WorkbookView({ lang, config, onBackToInfo }: WorkbookViewProps) 
                                   <span>{lang === 'ru' ? 'Работа над ошибками' : 'Қатемен жұмыс'}</span>
                                 </button>
                               )}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setDictationSubmitted(false);
-                                  setDictationInputs({});
-                                  setDictationCorrectionSolved(new Set());
-                                  setDictationCorrectionInputs({});
-                                  setDictationCorrectionError({});
-                                }}
-                                className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:border-[#0D2B4E] cursor-pointer"
-                              >
-                                <RotateCcw className="h-3.5 w-3.5" />
-                                <span>{lang === 'ru' ? 'Пройти заново' : 'Қайта өту'}</span>
-                              </button>
+                              {!isStudent && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDictationSubmitted(false);
+                                    setDictationInputs({});
+                                    setDictationCorrectionSolved(new Set());
+                                    setDictationCorrectionInputs({});
+                                    setDictationCorrectionError({});
+                                    setProgressMap((prev) => {
+                                      const next = { ...prev };
+                                      delete next[page.pageNumber];
+                                      return next;
+                                    });
+                                    scheduleServerSync(page.pageNumber, null, true);
+                                  }}
+                                  className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:border-[#0D2B4E] cursor-pointer"
+                                >
+                                  <RotateCcw className="h-3.5 w-3.5" />
+                                  <span>{lang === 'ru' ? 'Пройти заново' : 'Қайта өту'}</span>
+                                </button>
+                              )}
                             </div>
                           </div>
                         )}
@@ -1521,6 +2043,7 @@ export function WorkbookView({ lang, config, onBackToInfo }: WorkbookViewProps) 
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                         {dictationColumns
                           .filter((c) => {
+                            if (dictationCorrectionSolved.has(c.id)) return true;
                             const raw = (dictationInputs[c.id] ?? '').trim();
                             return raw === '' || Number(raw) !== computeStepsAnswer(c.steps);
                           })
@@ -1551,27 +2074,98 @@ export function WorkbookView({ lang, config, onBackToInfo }: WorkbookViewProps) 
                                     onSubmit={(e) => {
                                       e.preventDefault();
                                       const rawCorr = (dictationCorrectionInputs[col.id] ?? '').trim();
-                                      if (rawCorr !== '' && Number(rawCorr) === expected) {
+                                      const isOk = rawCorr !== '' && Number(rawCorr) === expected;
+                                      const now = new Date().toISOString();
+                                      const key = `dict-${col.id}`;
+                                      const elapsedSec = Math.max(
+                                        latestProgressMapRef.current[page.pageNumber]?.timeSpentSeconds ?? 0,
+                                        Math.round(livePageSecondsRef.current)
+                                      );
+
+                                      setProgressMap((prev) => {
+                                        const rec = prev[page.pageNumber];
+                                        if (!rec) return prev;
+                                        const nextDetails = { ...(rec.itemDetails ?? {}) };
+                                        const prevDet = nextDetails[key] ?? {
+                                          itemKey: key,
+                                          label: `Диктант №${col.id}`,
+                                          promptDisplay: formatStepsInline(col.steps),
+                                          expectedAnswer: String(expected),
+                                          studentAnswer: rec.answers[key] ?? '',
+                                          isCorrect: false,
+                                          hadErrorInitially: true,
+                                          fixedInCorrection: false,
+                                          attemptsCount: 1,
+                                          attemptHistory: [],
+                                          lastAttemptAt: now,
+                                        };
+                                        nextDetails[key] = {
+                                          ...prevDet,
+                                          studentAnswer: rawCorr,
+                                          isCorrect: isOk || prevDet.isCorrect,
+                                          fixedInCorrection: isOk || prevDet.fixedInCorrection,
+                                          attemptsCount: prevDet.attemptsCount + 1,
+                                          attemptHistory: [
+                                            ...prevDet.attemptHistory,
+                                            {
+                                              answer: rawCorr,
+                                              isCorrect: isOk,
+                                              timestamp: now,
+                                              mode: 'correction',
+                                            },
+                                          ],
+                                          lastAttemptAt: now,
+                                        };
+
+                                        const correctSet = new Set(rec.correctKeys ?? []);
+                                        const wrongSet = new Set(rec.wrongKeys ?? []);
+                                        const fixedSet = new Set(rec.fixedKeys ?? []);
+                                        const nextAnswers = { ...rec.answers };
+
+                                        if (isOk) {
+                                          correctSet.add(key);
+                                          fixedSet.add(key);
+                                          wrongSet.delete(key);
+                                          nextAnswers[key] = rawCorr;
+                                        }
+
+                                        const nextCorrect = Array.from(correctSet);
+                                        const nextWrong = Array.from(wrongSet);
+                                        const updatedRecord: PageProgressRecord = {
+                                          ...rec,
+                                          answers: nextAnswers,
+                                          correctKeys: nextCorrect,
+                                          wrongKeys: nextWrong,
+                                          initialWrongKeys:
+                                            rec.initialWrongKeys ?? [
+                                              ...(rec.wrongKeys ?? []),
+                                              ...(rec.fixedKeys ?? []),
+                                            ],
+                                          fixedKeys: Array.from(fixedSet),
+                                          scoreCorrect: nextCorrect.length,
+                                          mistakesCorrected: nextWrong.length === 0,
+                                          lastUpdatedAt: now,
+                                          timeSpentSeconds: elapsedSec,
+                                          itemDetails: nextDetails,
+                                        };
+                                        scheduleServerSync(page.pageNumber, updatedRecord, true);
+                                        return {
+                                          ...prev,
+                                          [page.pageNumber]: updatedRecord,
+                                        };
+                                      });
+
+                                      if (isOk) {
                                         const nextSolved = new Set(dictationCorrectionSolved).add(col.id);
                                         setDictationCorrectionSolved(nextSolved);
+                                        setDictationInputs((prev) => ({
+                                          ...prev,
+                                          [col.id]: rawCorr,
+                                        }));
                                         setDictationCorrectionError((prev) => ({
                                           ...prev,
                                           [col.id]: false,
                                         }));
-                                        const wrongCols = dictationColumns.filter((c) => {
-                                          const r = (dictationInputs[c.id] ?? '').trim();
-                                          return r === '' || Number(r) !== computeStepsAnswer(c.steps);
-                                        });
-                                        if (wrongCols.every((c) => nextSolved.has(c.id))) {
-                                          setProgressMap((prev) => {
-                                            const rec = prev[page.pageNumber];
-                                            if (!rec) return prev;
-                                            return {
-                                              ...prev,
-                                              [page.pageNumber]: { ...rec, mistakesCorrected: true },
-                                            };
-                                          });
-                                        }
                                       } else {
                                         setDictationCorrectionError((prev) => ({
                                           ...prev,
@@ -3313,16 +3907,18 @@ export function WorkbookView({ lang, config, onBackToInfo }: WorkbookViewProps) 
                               </button>
                             )}
 
-                          <button
-                            type="button"
-                            onClick={handleResetPage}
-                            className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:border-[#0D2B4E] hover:text-[#0D2B4E] whitespace-nowrap shrink-0 cursor-pointer"
-                          >
-                            <RefreshCw className="h-3.5 w-3.5" />
-                            <span>
-                              {lang === 'ru' ? 'Решить заново' : 'Қайта шешу'}
-                            </span>
-                          </button>
+                          {!isStudent && (
+                            <button
+                              type="button"
+                              onClick={handleResetPage}
+                              className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:border-[#0D2B4E] hover:text-[#0D2B4E] whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              <RefreshCw className="h-3.5 w-3.5" />
+                              <span>
+                                {lang === 'ru' ? 'Решить заново' : 'Қайта шешу'}
+                              </span>
+                            </button>
+                          )}
 
                           {currentPageNum < totalPages && (
                             <button

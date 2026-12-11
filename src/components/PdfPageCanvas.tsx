@@ -3,6 +3,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import { Eraser, Highlighter, PenLine, RotateCcw, Undo2 } from 'lucide-react';
 import { Lang } from '../data/centerData';
 import { LEVEL1_PDF_URL } from '../data/level1Book';
+import { useAuth } from '../context/AuthContext';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.min.mjs',
@@ -11,21 +12,26 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
 
 const cachedPdfMap = new Map<string, Promise<pdfjsLib.PDFDocumentProxy>>();
 
-function getSharedPdfDocument(pdfUrl: string): Promise<pdfjsLib.PDFDocumentProxy> {
-  const existing = cachedPdfMap.get(pdfUrl);
+function getSharedPdfDocument(
+  pdfUrl: string,
+  token: string | null
+): Promise<pdfjsLib.PDFDocumentProxy> {
+  const cacheKey = `${token ? token.slice(-16) : 'anon'}:${pdfUrl}`;
+  const existing = cachedPdfMap.get(cacheKey);
   if (existing) return existing;
 
   const promise = pdfjsLib
     .getDocument({
       url: pdfUrl,
+      httpHeaders: token ? { Authorization: `Bearer ${token}` } : undefined,
       disableAutoFetch: false,
       disableStream: false,
     })
     .promise.catch((err) => {
-      cachedPdfMap.delete(pdfUrl);
+      cachedPdfMap.delete(cacheKey);
       throw err;
     });
-  cachedPdfMap.set(pdfUrl, promise);
+  cachedPdfMap.set(cacheKey, promise);
   return promise;
 }
 
@@ -71,10 +77,11 @@ export function PdfPageCanvas({
   const [tool, setTool] = useState<'pen' | 'marker' | 'eraser'>(defaultTool);
   const [colorHex, setColorHex] = useState<string>(PEN_COLORS[0].hex);
   const [isDrawing, setIsDrawing] = useState(false);
+  const { token, user } = useAuth();
   const [undoStack, setUndoStack] = useState<string[]>([]);
   const lastPosRef = useRef<{ x: number; y: number } | null>(null);
 
-  const storageKey = `${storageKeyPrefix}_p${pageNumber}`;
+  const storageKey = `${storageKeyPrefix}_${user?.username ?? 'guest'}_p${pageNumber}`;
 
   useEffect(() => {
     setTool(defaultTool);
@@ -88,7 +95,7 @@ export function PdfPageCanvas({
       setLoading(true);
       setErrorMsg(null);
       try {
-        const pdf = await getSharedPdfDocument(pdfUrl);
+        const pdf = await getSharedPdfDocument(pdfUrl, token);
         if (cancelled) return;
         const page = await pdf.getPage(pageNumber);
         if (cancelled) return;
@@ -148,7 +155,7 @@ export function PdfPageCanvas({
         }
       }
     };
-  }, [pageNumber, lang, pdfUrl]);
+  }, [pageNumber, lang, pdfUrl, token]);
 
   // Initialize & restore drawing overlay when page or dimensions change
   useEffect(() => {

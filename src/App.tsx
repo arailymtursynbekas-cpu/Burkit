@@ -4,7 +4,16 @@
  */
 
 import { useEffect, useState } from 'react';
-import { ArrowRight, BookOpen, BookOpenCheck, ChevronDown } from 'lucide-react';
+import {
+  ArrowRight,
+  Award,
+  BookOpen,
+  BookOpenCheck,
+  ChevronDown,
+  Instagram,
+  Lock,
+  MessageCircle,
+} from 'lucide-react';
 import { ActiveView, Navbar } from './components/Navbar';
 import { ResilientImage } from './components/ResilientImage';
 import { InteractiveAbacus } from './components/InteractiveAbacus';
@@ -13,8 +22,13 @@ import { MentalTrainingTab } from './components/MentalTrainingTab';
 import { Level1BookView } from './components/Level1BookView';
 import { Level2BookView } from './components/Level2BookView';
 import { Level3BookView } from './components/Level3BookView';
+import { AdminStudentsView } from './components/AdminStudentsView';
+import { StudentCabinetView } from './components/StudentCabinetView';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { TeacherAuthGate } from './components/TeacherAuthGate';
+import { AuthProvider, BookLevelId, useAuth } from './context/AuthContext';
 import {
+  CENTER_INFO,
   FAQS,
   Lang,
   MEDIA_ASSETS,
@@ -41,7 +55,9 @@ function loadInitialView(): ActiveView {
       view === 'training' ||
       view === 'level1' ||
       view === 'level2' ||
-      view === 'level3'
+      view === 'level3' ||
+      view === 'students' ||
+      view === 'cabinet'
     ) {
       return view;
     }
@@ -51,10 +67,11 @@ function loadInitialView(): ActiveView {
   return 'info';
 }
 
-export default function App() {
+function AppContent() {
   const [lang, setLang] = useState<Lang>(loadInitialLang);
   const [activeView, setActiveView] = useState<ActiveView>(loadInitialView);
   const [openFaqId, setOpenFaqId] = useState<string>('f1');
+  const { status, user, refreshStatus } = useAuth();
 
   useEffect(() => {
     try {
@@ -69,7 +86,41 @@ export default function App() {
         : 'БҮРКІТ оқу орталығы — Менталды арифметиканы оқыту';
   }, [lang]);
 
+  useEffect(() => {
+    if (status === 'authenticated' && user?.role === 'student') {
+      if (activeView === 'info' || activeView === 'training' || activeView === 'students') {
+        setActiveView('cabinet');
+      }
+    } else if (
+      status === 'authenticated' &&
+      (user?.role === 'admin' || user?.role === 'teacher') &&
+      activeView === 'cabinet'
+    ) {
+      setActiveView('info');
+    }
+  }, [status, user?.role, activeView]);
+
+  if (status !== 'authenticated' || !user) {
+    return (
+      <>
+        <TeacherAuthGate lang={lang} onChangeLang={setLang} />
+        <OfflineIndicator lang={lang} />
+      </>
+    );
+  }
+
+  const isStudent = user.role === 'student';
+  const canViewStudents = user.role === 'admin' || user.role === 'teacher';
+  const allowedLevels = user.allowedLevels ?? [];
+  const canOpenLevel = (level: BookLevelId) =>
+    !isStudent || allowedLevels.includes(level);
+
   const navigateToSection = (sectionId: string) => {
+    if (isStudent) {
+      setActiveView('cabinet');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     setActiveView('info');
     setTimeout(() => {
       if (sectionId === 'top') {
@@ -84,24 +135,41 @@ export default function App() {
   };
 
   const openTrainingTab = () => {
+    if (isStudent) {
+      setActiveView('cabinet');
+      return;
+    }
     setActiveView('training');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openLevel1Tab = () => {
-    setActiveView('level1');
+  const openLevelTab = (level: BookLevelId) => {
+    if (isStudent) {
+      void refreshStatus();
+    }
+    setActiveView(level);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openLevel2Tab = () => {
-    setActiveView('level2');
+  const openLevel1Tab = () => openLevelTab('level1');
+  const openLevel2Tab = () => openLevelTab('level2');
+  const openLevel3Tab = () => openLevelTab('level3');
+
+  const openStudentsTab = () => {
+    if (!canViewStudents) return;
+    setActiveView('students');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openLevel3Tab = () => {
-    setActiveView('level3');
+  const openCabinetTab = () => {
+    if (isStudent) {
+      void refreshStatus();
+    }
+    setActiveView('cabinet');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const backHomeTarget: ActiveView = isStudent ? 'cabinet' : 'info';
 
   return (
     <div id="top" className="min-h-screen bg-[#F7F8FA] text-[#0F172A]">
@@ -113,6 +181,8 @@ export default function App() {
         onSelectLevel1={openLevel1Tab}
         onSelectLevel2={openLevel2Tab}
         onSelectLevel3={openLevel3Tab}
+        onSelectStudents={openStudentsTab}
+        onSelectCabinet={openCabinetTab}
         onNavigateSection={navigateToSection}
       />
 
@@ -133,71 +203,114 @@ export default function App() {
               aria-label={lang === 'ru' ? 'Разделы обучения' : 'Оқу бөлімдері'}
               className="inline-flex flex-wrap items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5"
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeView === 'info'}
-                onClick={() => setActiveView('info')}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  activeView === 'info'
-                    ? 'bg-white text-[#0D2B4E] shadow-sm'
-                    : 'text-slate-600 hover:text-[#0D2B4E]'
-                }`}
-              >
-                {lang === 'ru' ? 'Теория и абакус' : 'Теория және абакус'}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeView === 'training'}
-                onClick={openTrainingTab}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  activeView === 'training'
-                    ? 'bg-[#D97706] text-white shadow-sm'
-                    : 'text-slate-700 hover:text-[#0D2B4E]'
-                }`}
-              >
-                {lang === 'ru' ? 'Обучение · 20 заданий' : 'Оқыту · 20 тапсырма'}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeView === 'level1'}
-                onClick={openLevel1Tab}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  activeView === 'level1'
-                    ? 'bg-[#0D2B4E] text-white shadow-sm'
-                    : 'text-slate-700 hover:text-[#0D2B4E]'
-                }`}
-              >
-                {lang === 'ru' ? 'Уровень 1 · 118 стр.' : '1-деңгей · 118 бет'}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeView === 'level2'}
-                onClick={openLevel2Tab}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  activeView === 'level2'
-                    ? 'bg-emerald-700 text-white shadow-sm'
-                    : 'text-slate-700 hover:text-emerald-800'
-                }`}
-              >
-                {lang === 'ru' ? 'Уровень 2 · 98 стр.' : '2-деңгей · 98 бет'}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeView === 'level3'}
-                onClick={openLevel3Tab}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  activeView === 'level3'
-                    ? 'bg-violet-700 text-white shadow-sm'
-                    : 'text-slate-700 hover:text-violet-800'
-                }`}
-              >
-                {lang === 'ru' ? 'Уровень 3 · 114 стр.' : '3-деңгей · 114 бет'}
-              </button>
+              {isStudent ? (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeView === 'cabinet'}
+                  onClick={openCabinetTab}
+                  className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeView === 'cabinet'
+                      ? 'bg-white text-[#0D2B4E] shadow-sm'
+                      : 'text-slate-600 hover:text-[#0D2B4E]'
+                  }`}
+                >
+                  {lang === 'ru' ? 'Личный кабинет' : 'Жеке кабинет'}
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeView === 'info'}
+                    onClick={() => setActiveView('info')}
+                    className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      activeView === 'info'
+                        ? 'bg-white text-[#0D2B4E] shadow-sm'
+                        : 'text-slate-600 hover:text-[#0D2B4E]'
+                    }`}
+                  >
+                    {lang === 'ru' ? 'Теория и абакус' : 'Теория және абакус'}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeView === 'training'}
+                    onClick={openTrainingTab}
+                    className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      activeView === 'training'
+                        ? 'bg-[#D97706] text-white shadow-sm'
+                        : 'text-slate-700 hover:text-[#0D2B4E]'
+                    }`}
+                  >
+                    {lang === 'ru' ? 'Обучение · 20 заданий' : 'Оқыту · 20 тапсырма'}
+                  </button>
+                </>
+              )}
+
+              {canOpenLevel('level1') && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeView === 'level1'}
+                  onClick={openLevel1Tab}
+                  className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeView === 'level1'
+                      ? 'bg-[#0D2B4E] text-white shadow-sm'
+                      : 'text-slate-700 hover:text-[#0D2B4E]'
+                  }`}
+                >
+                  {lang === 'ru' ? 'Уровень 1 · 118 стр.' : '1-деңгей · 118 бет'}
+                </button>
+              )}
+
+              {canOpenLevel('level2') && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeView === 'level2'}
+                  onClick={openLevel2Tab}
+                  className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeView === 'level2'
+                      ? 'bg-emerald-700 text-white shadow-sm'
+                      : 'text-slate-700 hover:text-emerald-800'
+                  }`}
+                >
+                  {lang === 'ru' ? 'Уровень 2 · 98 стр.' : '2-деңгей · 98 бет'}
+                </button>
+              )}
+
+              {canOpenLevel('level3') && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeView === 'level3'}
+                  onClick={openLevel3Tab}
+                  className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeView === 'level3'
+                      ? 'bg-violet-700 text-white shadow-sm'
+                      : 'text-slate-700 hover:text-violet-800'
+                  }`}
+                >
+                  {lang === 'ru' ? 'Уровень 3 · 114 стр.' : '3-деңгей · 114 бет'}
+                </button>
+              )}
+
+              {canViewStudents && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeView === 'students'}
+                  onClick={openStudentsTab}
+                  className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeView === 'students'
+                      ? 'bg-[#0D2B4E] text-white shadow-sm'
+                      : 'text-slate-700 hover:text-[#0D2B4E]'
+                  }`}
+                >
+                  {lang === 'ru' ? 'Ученики' : 'Оқушылар'}
+                </button>
+              )}
             </div>
 
             <div
@@ -235,26 +348,102 @@ export default function App() {
       </div>
 
       <main>
-        {activeView === 'training' ? (
+        {activeView === 'students' && canViewStudents ? (
+          <AdminStudentsView
+            lang={lang}
+            onBackToInfo={() => setActiveView('info')}
+          />
+        ) : activeView === 'cabinet' || (isStudent && activeView !== 'level1' && activeView !== 'level2' && activeView !== 'level3') ? (
+          <StudentCabinetView lang={lang} onOpenLevel={openLevelTab} />
+        ) : activeView === 'training' && !isStudent ? (
           <MentalTrainingTab
             lang={lang}
             onBackToInfo={() => setActiveView('info')}
           />
         ) : activeView === 'level1' ? (
-          <Level1BookView
-            lang={lang}
-            onBackToInfo={() => setActiveView('info')}
-          />
+          canOpenLevel('level1') ? (
+            <Level1BookView
+              lang={lang}
+              onBackToInfo={() => setActiveView(backHomeTarget)}
+            />
+          ) : (
+            <div className="mx-auto max-w-lg px-4 py-16 text-center">
+              <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs">
+                <Lock className="mx-auto h-10 w-10 text-amber-500" />
+                <h2 className="mt-4 font-serif text-2xl font-bold text-[#0D2B4E]">
+                  {lang === 'ru' ? 'Доступ к учебнику закрыт' : 'Оқулыққа кіру жабық'}
+                </h2>
+                <p className="mt-2 text-sm text-slate-600">
+                  {lang === 'ru'
+                    ? 'Книга «Уровень 1» не открыта для вашего личного кабинета. Обратитесь к преподавателю.'
+                    : '«1-деңгей» кітабы сіздің жеке кабинетіңізге ашылмаған. Оқытушыға хабарласыңыз.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={openCabinetTab}
+                  className="mt-6 rounded-xl bg-[#0D2B4E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#091E37] cursor-pointer"
+                >
+                  {lang === 'ru' ? 'Вернуться в кабинет' : 'Кабинетке оралу'}
+                </button>
+              </div>
+            </div>
+          )
         ) : activeView === 'level2' ? (
-          <Level2BookView
-            lang={lang}
-            onBackToInfo={() => setActiveView('info')}
-          />
+          canOpenLevel('level2') ? (
+            <Level2BookView
+              lang={lang}
+              onBackToInfo={() => setActiveView(backHomeTarget)}
+            />
+          ) : (
+            <div className="mx-auto max-w-lg px-4 py-16 text-center">
+              <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs">
+                <Lock className="mx-auto h-10 w-10 text-amber-500" />
+                <h2 className="mt-4 font-serif text-2xl font-bold text-[#0D2B4E]">
+                  {lang === 'ru' ? 'Доступ к учебнику закрыт' : 'Оқулыққа кіру жабық'}
+                </h2>
+                <p className="mt-2 text-sm text-slate-600">
+                  {lang === 'ru'
+                    ? 'Книга «Уровень 2» не открыта для вашего личного кабинета. Обратитесь к преподавателю.'
+                    : '«2-деңгей» кітабы сіздің жеке кабинетіңізге ашылмаған. Оқытушыға хабарласыңыз.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={openCabinetTab}
+                  className="mt-6 rounded-xl bg-[#0D2B4E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#091E37] cursor-pointer"
+                >
+                  {lang === 'ru' ? 'Вернуться в кабинет' : 'Кабинетке оралу'}
+                </button>
+              </div>
+            </div>
+          )
         ) : activeView === 'level3' ? (
-          <Level3BookView
-            lang={lang}
-            onBackToInfo={() => setActiveView('info')}
-          />
+          canOpenLevel('level3') ? (
+            <Level3BookView
+              lang={lang}
+              onBackToInfo={() => setActiveView(backHomeTarget)}
+            />
+          ) : (
+            <div className="mx-auto max-w-lg px-4 py-16 text-center">
+              <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-xs">
+                <Lock className="mx-auto h-10 w-10 text-amber-500" />
+                <h2 className="mt-4 font-serif text-2xl font-bold text-[#0D2B4E]">
+                  {lang === 'ru' ? 'Доступ к учебнику закрыт' : 'Оқулыққа кіру жабық'}
+                </h2>
+                <p className="mt-2 text-sm text-slate-600">
+                  {lang === 'ru'
+                    ? 'Книга «Уровень 3» не открыта для вашего личного кабинета. Обратитесь к преподавателю.'
+                    : '«3-деңгей» кітабы сіздің жеке кабинетіңізге ашылмаған. Оқытушыға хабарласыңыз.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={openCabinetTab}
+                  className="mt-6 rounded-xl bg-[#0D2B4E] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#091E37] cursor-pointer"
+                >
+                  {lang === 'ru' ? 'Вернуться в кабинет' : 'Кабинетке оралу'}
+                </button>
+              </div>
+            </div>
+          )
         ) : (
           <>
             {/* 1. HERO SECTION */}
@@ -768,13 +957,107 @@ export default function App() {
               </div>
             </section>
 
-            {/* 6. ФОРМУЛЫ БҮРКІТ — САМАЯ НИЖНЯЯ СЕКЦИЯ */}
+            {/* 6. ФОРМУЛЫ БҮРКІТ */}
             <FormulasSection lang={lang} />
+
+            {/* 7. О НАС · АВТОР И КОНТАКТЫ */}
+            <section
+              id="about"
+              className="border-t border-slate-200 bg-white py-20"
+            >
+              <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+                <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
+                  <div className="lg:col-span-5">
+                    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-[#F7F8FA]">
+                      <div className="aspect-[4/3] w-full overflow-hidden">
+                        <ResilientImage
+                          src={MEDIA_ASSETS.instructorAbacus}
+                          alt={`${CENTER_INFO.author} — ${CENTER_INFO.brand}`}
+                          className="h-full w-full object-cover object-top"
+                        />
+                      </div>
+                      <div className="border-t border-slate-200 bg-white p-5">
+                        <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#D97706]">
+                          <Award className="h-3.5 w-3.5" />
+                          <span>
+                            {lang === 'ru'
+                              ? 'Автор программы и методики'
+                              : 'Бағдарлама және әдістеме авторы'}
+                          </span>
+                        </div>
+                        <div className="mt-1 font-serif text-xl font-bold text-[#0D2B4E]">
+                          {CENTER_INFO.author}
+                        </div>
+                        <p className="mt-1 text-xs text-slate-600">
+                          {lang === 'ru'
+                            ? 'Руководитель и ведущий преподаватель БҮРКІТ оқу орталығы'
+                            : 'БҮРКІТ оқу орталығының жетекшісі және бас оқытушысы'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-7">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[#D97706]">
+                      {lang === 'ru' ? 'О нас' : 'Біз туралы'}
+                    </p>
+                    <h2 className="mt-2 font-serif text-3xl font-bold tracking-tight text-[#0D2B4E] sm:text-4xl">
+                      {CENTER_INFO.brand}
+                    </h2>
+                    <p className="mt-4 text-base leading-relaxed text-slate-600">
+                      {lang === 'ru'
+                        ? 'Образовательный центр по ментальной арифметике с авторскими рабочими тетрадями 1–3 уровней, интерактивным абакусом и онлайн-контролем успеваемости. Автор методики и учебных пособий — Арайлым Асылханқызы.'
+                        : '1–3 деңгейдегі авторлық жұмыс дәптерлері, интерактивті абакус және үлгерімді онлайн бақылауы бар менталды арифметика оқу орталығы. Әдістеме мен оқу құралдарының авторы — Арайлым Асылханқызы.'}
+                    </p>
+
+                    <div className="mt-7 grid gap-4 sm:grid-cols-2">
+                      <a
+                        href={CENTER_INFO.instagramUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-[#F7F8FA] p-5 transition-colors hover:border-amber-300 hover:bg-amber-50/40"
+                      >
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-[#F58529] via-[#DD2A7B] to-[#8134AF] text-white">
+                          <Instagram className="h-6 w-6" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            Instagram
+                          </div>
+                          <div className="mt-0.5 truncate font-mono text-sm font-bold text-[#0D2B4E]">
+                            {CENTER_INFO.instagramHandle}
+                          </div>
+                        </div>
+                      </a>
+
+                      <a
+                        href={CENTER_INFO.whatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-[#F7F8FA] p-5 transition-colors hover:border-emerald-300 hover:bg-emerald-50/40"
+                      >
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                          <MessageCircle className="h-6 w-6" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            WhatsApp
+                          </div>
+                          <div className="mt-0.5 font-mono text-sm font-bold text-[#0D2B4E]">
+                            {CENTER_INFO.whatsappRaw}
+                          </div>
+                        </div>
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
           </>
         )}
       </main>
 
-      {/* QUIET EDUCATIONAL FOOTER (NO CONTACTS / BRANCHES / SALES) */}
+      {/* EDUCATIONAL FOOTER WITH AUTHOR & CONTACTS */}
       <footer className="border-t border-slate-200 bg-[#0D2B4E] py-12 text-slate-200">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center justify-between gap-8">
@@ -788,83 +1071,166 @@ export default function App() {
               </div>
               <div>
                 <div className="font-serif text-xl font-bold text-white">
-                  БҮРКІТ оқу орталығы
+                  {CENTER_INFO.brand}
                 </div>
                 <div className="text-xs text-slate-300">
                   {lang === 'ru'
-                    ? 'Учебная платформа по ментальной арифметике и счёту на абакусе'
-                    : 'Менталды арифметика және абакуста есептеуге арналған оқу платформасы'}
+                    ? `Автор: ${CENTER_INFO.author} · Учебная платформа по ментальной арифметике`
+                    : `Авторы: ${CENTER_INFO.author} · Менталды арифметика оқу платформасы`}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-4 text-xs">
+                  <a
+                    href={CENTER_INFO.instagramUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 font-semibold text-amber-300 hover:text-amber-200"
+                  >
+                    <Instagram className="h-3.5 w-3.5" />
+                    <span>{CENTER_INFO.instagramHandle}</span>
+                  </a>
+                  <a
+                    href={CENTER_INFO.whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 font-semibold text-emerald-300 hover:text-emerald-200"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    <span>WhatsApp: {CENTER_INFO.whatsappRaw}</span>
+                  </a>
                 </div>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-6 text-sm text-slate-300">
-              <button
-                type="button"
-                onClick={() => navigateToSection('benefits')}
-                className="hover:text-white cursor-pointer"
-              >
-                {lang === 'ru' ? 'Польза и методика' : 'Пайдасы мен әдістемесі'}
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateToSection('formulas')}
-                className="hover:text-white cursor-pointer"
-              >
-                {lang === 'ru' ? 'Формулы' : 'Формулалар'}
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateToSection('abacus')}
-                className="hover:text-white cursor-pointer"
-              >
-                {lang === 'ru' ? 'Абакус' : 'Абакус'}
-              </button>
-              <button
-                type="button"
-                onClick={openTrainingTab}
-                className="font-semibold text-amber-300 hover:text-amber-200 cursor-pointer"
-              >
-                {lang === 'ru' ? 'Обучение (20 заданий)' : 'Оқыту (20 тапсырма)'}
-              </button>
-              <button
-                type="button"
-                onClick={openLevel1Tab}
-                className="font-semibold text-white hover:text-amber-200 cursor-pointer"
-              >
-                {lang === 'ru' ? 'Уровень 1 (118 стр.)' : '1-деңгей (118 бет)'}
-              </button>
-              <button
-                type="button"
-                onClick={openLevel2Tab}
-                className="font-semibold text-emerald-300 hover:text-emerald-200 cursor-pointer"
-              >
-                {lang === 'ru' ? 'Уровень 2 (98 стр.)' : '2-деңгей (98 бет)'}
-              </button>
-              <button
-                type="button"
-                onClick={openLevel3Tab}
-                className="font-semibold text-violet-300 hover:text-violet-200 cursor-pointer"
-              >
-                {lang === 'ru' ? 'Уровень 3 (114 стр.)' : '3-деңгей (114 бет)'}
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateToSection('achievements')}
-                className="hover:text-white cursor-pointer"
-              >
-                {lang === 'ru' ? 'Успехи учеников' : 'Оқушылар жетістігі'}
-              </button>
+              {isStudent ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={openCabinetTab}
+                    className="font-semibold text-white hover:text-amber-200 cursor-pointer"
+                  >
+                    {lang === 'ru' ? 'Мой кабинет' : 'Менің кабинетім'}
+                  </button>
+                  {allowedLevels.includes('level1') && (
+                    <button
+                      type="button"
+                      onClick={openLevel1Tab}
+                      className="font-semibold text-amber-300 hover:text-amber-200 cursor-pointer"
+                    >
+                      {lang === 'ru' ? 'Уровень 1 (118 стр.)' : '1-деңгей (118 бет)'}
+                    </button>
+                  )}
+                  {allowedLevels.includes('level2') && (
+                    <button
+                      type="button"
+                      onClick={openLevel2Tab}
+                      className="font-semibold text-emerald-300 hover:text-emerald-200 cursor-pointer"
+                    >
+                      {lang === 'ru' ? 'Уровень 2 (98 стр.)' : '2-деңгей (98 бет)'}
+                    </button>
+                  )}
+                  {allowedLevels.includes('level3') && (
+                    <button
+                      type="button"
+                      onClick={openLevel3Tab}
+                      className="font-semibold text-violet-300 hover:text-violet-200 cursor-pointer"
+                    >
+                      {lang === 'ru' ? 'Уровень 3 (114 стр.)' : '3-деңгей (114 бет)'}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => navigateToSection('benefits')}
+                    className="hover:text-white cursor-pointer"
+                  >
+                    {lang === 'ru' ? 'Польза и методика' : 'Пайдасы мен әдістемесі'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateToSection('formulas')}
+                    className="hover:text-white cursor-pointer"
+                  >
+                    {lang === 'ru' ? 'Формулы' : 'Формулалар'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateToSection('abacus')}
+                    className="hover:text-white cursor-pointer"
+                  >
+                    {lang === 'ru' ? 'Абакус' : 'Абакус'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openTrainingTab}
+                    className="font-semibold text-amber-300 hover:text-amber-200 cursor-pointer"
+                  >
+                    {lang === 'ru' ? 'Обучение (20 заданий)' : 'Оқыту (20 тапсырма)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openLevel1Tab}
+                    className="font-semibold text-white hover:text-amber-200 cursor-pointer"
+                  >
+                    {lang === 'ru' ? 'Уровень 1 (118 стр.)' : '1-деңгей (118 бет)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openLevel2Tab}
+                    className="font-semibold text-emerald-300 hover:text-emerald-200 cursor-pointer"
+                  >
+                    {lang === 'ru' ? 'Уровень 2 (98 стр.)' : '2-деңгей (98 бет)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openLevel3Tab}
+                    className="font-semibold text-violet-300 hover:text-violet-200 cursor-pointer"
+                  >
+                    {lang === 'ru' ? 'Уровень 3 (114 стр.)' : '3-деңгей (114 бет)'}
+                  </button>
+                  {canViewStudents && (
+                    <button
+                      type="button"
+                      onClick={openStudentsTab}
+                      className="font-semibold text-amber-300 hover:text-amber-200 cursor-pointer"
+                    >
+                      {lang === 'ru' ? 'Ученики' : 'Оқушылар'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => navigateToSection('achievements')}
+                    className="hover:text-white cursor-pointer"
+                  >
+                    {lang === 'ru' ? 'Успехи учеников' : 'Оқушылар жетістігі'}
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
-          <div className="mt-8 border-t border-white/15 pt-6 text-xs text-slate-400">
-            © 2026 БҮРКІТ оқу орталығы
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-6 text-xs text-slate-400">
+            <span>© 2026 {CENTER_INFO.brand}</span>
+            <span>
+              {lang === 'ru'
+                ? `Автор: ${CENTER_INFO.author}`
+                : `Авторы: ${CENTER_INFO.author}`}
+            </span>
           </div>
         </div>
       </footer>
 
       <OfflineIndicator lang={lang} />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
   );
 }

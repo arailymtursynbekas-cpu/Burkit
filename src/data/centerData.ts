@@ -13,6 +13,16 @@ export const NEURO_VIDEO = {
   watchUrl: 'https://youtu.be/h0lFL4i1OBA?si=gXTLTQY7ZsuMlOwb',
 };
 
+export const CENTER_INFO = {
+  brand: 'БҮРКІТ оқу орталығы',
+  author: 'Арайлым Асылханқызы',
+  instagramHandle: '@burkit_oku_ortalygy',
+  instagramUrl: 'https://www.instagram.com/burkit_oku_ortalygy/',
+  whatsappDisplay: '8 747 695 05 23',
+  whatsappRaw: '87476950523',
+  whatsappUrl: 'https://wa.me/77476950523',
+};
+
 export interface BenefitItem {
   number: string;
   title: Record<Lang, string>;

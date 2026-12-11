@@ -5,7 +5,7 @@ import { LEVEL1_PAGES_PART4 } from './level1PagesPart4';
 import { Lang } from './centerData';
 import { BookPage, GradableItem, computeStepsAnswer } from './level1Types';
 
-export const LEVEL1_PDF_URL = '/assets/aistudio/1____e85b7677.pdf';
+export const LEVEL1_PDF_URL = '/api/books/level1/pdf';
 
 export const LEVEL1_PAGES: BookPage[] = [
   ...LEVEL1_PAGES_PART1,
@@ -314,15 +314,64 @@ export function isGradableBookPage(page: BookPage): boolean {
   return getGradableItemsForPage(page).length > 0;
 }
 
+export interface AttemptEntry {
+  answer: string;
+  isCorrect: boolean;
+  timestamp: string;
+  mode: 'initial' | 'correction';
+}
+
+export interface ItemProgressDetail {
+  itemKey: string;
+  label: string;
+  promptDisplay: string;
+  expectedAnswer: string;
+  studentAnswer: string;
+  isCorrect: boolean;
+  hadErrorInitially: boolean;
+  fixedInCorrection: boolean;
+  attemptsCount: number;
+  attemptHistory: AttemptEntry[];
+  lastAttemptAt: string;
+}
+
 export interface PageProgressRecord {
   answers: Record<string, string>;
   submitted: boolean;
   correctKeys: string[];
   wrongKeys: string[];
+  initialWrongKeys?: string[];
+  fixedKeys?: string[];
   scoreCorrect: number;
   scoreTotal: number;
   mistakesCorrected: boolean;
   practiceCompleted?: boolean;
+  startedAt?: string;
+  submittedAt?: string;
+  lastUpdatedAt?: string;
+  timeSpentSeconds?: number;
+  itemDetails?: Record<string, ItemProgressDetail>;
+}
+
+export interface LevelProgressState {
+  currentPage: number;
+  pages: Record<string, PageProgressRecord>;
+  totalTimeSpentSeconds: number;
+  updatedAt: string;
+}
+
+export interface LevelProgressSummary {
+  currentPage: number;
+  completedPages: number;
+  solvedExamples: number;
+  correctExamples: number;
+  initialMistakes: number;
+  unresolvedMistakes: number;
+  fixedMistakes: number;
+  totalAttempts: number;
+  totalTimeSpentSeconds: number;
+  accuracyPercent: number;
+  lastUpdatedAt: string | null;
 }
 
 export type Level1ProgressMap = Record<number, PageProgressRecord>;
