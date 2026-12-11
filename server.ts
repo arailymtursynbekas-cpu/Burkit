@@ -111,12 +111,25 @@ interface StudentProgressDocument {
   updatedAt: string;
 }
 
+interface StoredSession {
+  sidHash: string;
+  role: UserRole;
+  username: string;
+  uid?: string;
+  expiresAt: number;
+  createdAt: string;
+}
+
 const PORT = Number(process.env.PORT) || 3000;
 const STORE_DIR = path.resolve(process.cwd(), '.data');
 const STORE_FILE = path.resolve(STORE_DIR, 'teacher-auth.json');
+const SESSIONS_FILE = path.resolve(STORE_DIR, 'sessions.json');
 const PROGRESS_DIR = path.resolve(STORE_DIR, 'progress');
 const ASSETS_DIR = path.resolve(process.cwd(), 'public', 'assets', 'aistudio');
 const TOKEN_TTL_SECONDS = 60 * 60 * 12;
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
+const SESSION_COOKIE_NAME = 'burkit_session';
+const SESSION_TOKEN_REGEX = /^[a-f0-9]{64}$/;
 const USERNAME_REGEX = /^[a-zA-Z0-9._-]{3,40}$/;
 const OWNER_KEY_REGEX = /^[a-zA-Z0-9._-]{3,80}$/;
 const ALL_LEVELS: BookLevelId[] = ['level1', 'level2', 'level3'];
@@ -367,58 +380,223 @@ function verifyToken(token: string): SessionUser | null {
     const envAdmin = getEnvAdmin();
     const store = readAuthStore();
 
-    if (parsed.role === 'admin') {
-      if (envAdmin) {
-        if (!safeEqualText(parsed.sub, envAdmin.username)) {
-          return null;
-        }
-        return {
-          username: envAdmin.username,
-          role: 'admin',
-          displayName: parsed.displayName || envAdmin.username,
-          allowedLevels: [...ALL_LEVELS],
-        };
-      }
-      if (!store.admin || !safeEqualText(parsed.sub, store.admin.username)) {
-        return null;
-      }
-      return {
-        username: store.admin.username,
-        role: 'admin',
-        displayName: parsed.displayName || store.admin.username,
-        allowedLevels: [...ALL_LEVELS],
-      };
-    }
-
-    if (parsed.role === 'teacher') {
-      const teacher = store.teachers.find((t) => safeEqualText(t.username, parsed.sub!));
-      if (!teacher) {
-        return null;
-      }
-      return {
-        username: teacher.username,
-        role: 'teacher',
-        displayName: teacher.displayName,
-        allowedLevels: [...ALL_LEVELS],
-      };
-    }
-
-    const student = store.students.find((s) =>
-      parsed.uid ? s.id === parsed.uid : safeEqualText(s.username, parsed.sub!)
-    );
-    if (!student) {
-      return null;
-    }
-    return {
-      id: student.id,
-      username: student.username,
-      role: 'student',
-      displayName: student.fullName,
-      allowedLevels: [...student.allowedLevels],
-    };
+    return resolveLiveUser(parsed.role, parsed.sub, parsed.uid, parsed.displayName);
   } catch {
     return null;
   }
+}
+
+function resolveLiveUser(
+  role: UserRole,
+  username: string,
+  uid?: string,
+  fallbackDisplayName?: string
+): SessionUser | null {
+  const store = readAuthStore();
+  const envAdmin = getEnvAdmin();
+
+  if (role === 'admin') {
+    if (envAdmin) {
+      if (!safeEqualText(username, envAdmin.username)) {
+        return null;
+      }
+      return {
+        username: envAdmin.username,
+        role: 'admin',
+        displayName: fallbackDisplayName || envAdmin.username,
+        allowedLevels: [...ALL_LEVELS],
+      };
+    }
+    if (!store.admin || !safeEqualText(username, store.admin.username)) {
+      return null;
+    }
+    return {
+      username: store.admin.username,
+      role: 'admin',
+      displayName: fallbackDisplayName || store.admin.username,
+      allowedLevels: [...ALL_LEVELS],
+    };
+  }
+
+  if (role === 'teacher') {
+    const teacher = store.teachers.find((t) => safeEqualText(t.username, username));
+    if (!teacher) {
+      return null;
+    }
+    return {
+      username: teacher.username,
+      role: 'teacher',
+      displayName: teacher.displayName,
+      allowedLevels: [...ALL_LEVELS],
+    };
+  }
+
+  const student = store.students.find((s) =>
+    uid ? s.id === uid : safeEqualText(s.username, username)
+  );
+  if (!student) {
+    return null;
+  }
+  return {
+    id: student.id,
+    username: student.username,
+    role: 'student',
+    displayName: student.fullName,
+    allowedLevels: [...student.allowedLevels],
+  };
+}
+
+function hashSessionToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken, 'utf8').digest('hex');
+}
+
+function readSessionsStore(): StoredSession[] {
+  try {
+    if (!fs.existsSync(SESSIONS_FILE)) return [];
+    const raw = fs.readFileSync(SESSIONS_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const now = Date.now();
+    return parsed.filter(
+      (s): s is StoredSession =>
+        Boolean(s) &&
+        typeof s.sidHash === 'string' &&
+        typeof s.username === 'string' &&
+        (s.role === 'admin' || s.role === 'teacher' || s.role === 'student') &&
+        typeof s.expiresAt === 'number' &&
+        s.expiresAt > now
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeSessionsStore(sessions: StoredSession[]): void {
+  fs.mkdirSync(STORE_DIR, { recursive: true, mode: 0o700 });
+  const now = Date.now();
+  const active = sessions.filter((s) => s.expiresAt > now).slice(-500);
+  const tempFile = `${SESSIONS_FILE}.tmp`;
+  fs.writeFileSync(tempFile, JSON.stringify(active, null, 2), {
+    encoding: 'utf8',
+    mode: 0o600,
+  });
+  fs.renameSync(tempFile, SESSIONS_FILE);
+}
+
+function createPersistentSession(user: SessionUser): string {
+  const rawSid = crypto.randomBytes(32).toString('hex');
+  const sidHash = hashSessionToken(rawSid);
+  const sessions = readSessionsStore();
+  sessions.push({
+    sidHash,
+    role: user.role,
+    username: user.username,
+    uid: user.id,
+    expiresAt: Date.now() + SESSION_TTL_SECONDS * 1000,
+    createdAt: new Date().toISOString(),
+  });
+  writeSessionsStore(sessions);
+  return rawSid;
+}
+
+function revokePersistentSession(rawSid: string | null): void {
+  if (!rawSid || !SESSION_TOKEN_REGEX.test(rawSid)) return;
+  const targetHash = hashSessionToken(rawSid);
+  const sessions = readSessionsStore();
+  const filtered = sessions.filter((s) => s.sidHash !== targetHash);
+  if (filtered.length !== sessions.length) {
+    writeSessionsStore(filtered);
+  }
+}
+
+function revokeStudentSessions(studentId: string): void {
+  const sessions = readSessionsStore();
+  const filtered = sessions.filter((s) => s.uid !== studentId);
+  if (filtered.length !== sessions.length) {
+    writeSessionsStore(filtered);
+  }
+}
+
+function getSessionCookieToken(req: Request): string | null {
+  const cookieHeader = req.headers.cookie;
+  if (!cookieHeader) return null;
+  const pairs = cookieHeader.split(';');
+  for (const part of pairs) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = part.slice(0, eqIdx).trim();
+    if (key === SESSION_COOKIE_NAME) {
+      const val = decodeURIComponent(part.slice(eqIdx + 1).trim());
+      return SESSION_TOKEN_REGEX.test(val) ? val : null;
+    }
+  }
+  return null;
+}
+
+function isHttpsRequest(req: Request): boolean {
+  const forwardedProto = req.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  return Boolean(req.secure || forwardedProto === 'https');
+}
+
+function setSessionCookie(req: Request, res: Response, rawSid: string): void {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${rawSid}`,
+    'Path=/',
+    `Max-Age=${SESSION_TTL_SECONDS}`,
+    'HttpOnly',
+  ];
+  if (isHttpsRequest(req)) {
+    parts.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.append('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(req: Request, res: Response): void {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'Max-Age=0',
+    'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+    'HttpOnly',
+  ];
+  if (isHttpsRequest(req)) {
+    parts.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.append('Set-Cookie', parts.join('; '));
+}
+
+function isSafeCookieMutation(req: Request): boolean {
+  if (req.get('x-requested-with') === 'XMLHttpRequest') {
+    return true;
+  }
+  const originHeader = req.get('origin');
+  const expectedHost = (req.get('x-forwarded-host') || req.get('host') || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (originHeader && expectedHost) {
+    try {
+      const parsedOrigin = new URL(originHeader);
+      return parsedOrigin.host.toLowerCase() === expectedHost;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+function resolveSessionFromCookie(req: Request): SessionUser | null {
+  const rawSid = getSessionCookieToken(req);
+  if (!rawSid) return null;
+  const targetHash = hashSessionToken(rawSid);
+  const sessions = readSessionsStore();
+  const matched = sessions.find((s) => s.sidHash === targetHash);
+  if (!matched) return null;
+  return resolveLiveUser(matched.role, matched.username, matched.uid);
 }
 
 function extractBearerToken(req: Request): string | null {
@@ -430,18 +608,38 @@ function extractBearerToken(req: Request): string | null {
   return token || null;
 }
 
-function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+function resolveRequestUser(
+  req: Request
+): { user: SessionUser; authMethod: 'bearer' | 'cookie' } | null {
   const token = extractBearerToken(req);
-  if (!token) {
+  if (token) {
+    const bearerUser = verifyToken(token);
+    if (bearerUser) {
+      return { user: bearerUser, authMethod: 'bearer' };
+    }
+  }
+  const cookieUser = resolveSessionFromCookie(req);
+  if (cookieUser) {
+    return { user: cookieUser, authMethod: 'cookie' };
+  }
+  return null;
+}
+
+function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  const resolved = resolveRequestUser(req);
+  if (!resolved) {
     res.status(401).json({ error: 'Authentication required' });
     return;
   }
-  const user = verifyToken(token);
-  if (!user) {
-    res.status(401).json({ error: 'Invalid or expired session' });
+  if (
+    resolved.authMethod === 'cookie' &&
+    ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase()) &&
+    !isSafeCookieMutation(req)
+  ) {
+    res.status(403).json({ error: 'Invalid request origin' });
     return;
   }
-  req.user = user;
+  req.user = resolved.user;
   next();
 }
 
@@ -752,17 +950,25 @@ async function startServer(): Promise<void> {
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '512kb' }));
 
+  app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
+
   app.get('/api/auth/status', (req: Request, res: Response) => {
     const store = readAuthStore();
     const envAdmin = getEnvAdmin();
     const setupRequired = isSetupRequired(store);
-    const token = extractBearerToken(req);
-    const user = token ? verifyToken(token) : null;
+    const resolved = resolveRequestUser(req);
+    const user = resolved?.user ?? null;
+    const refreshedToken = user ? signToken(user) : null;
 
     res.json({
       setupRequired,
       authenticated: Boolean(user),
       user,
+      token: refreshedToken,
       envConfigured: Boolean(envAdmin),
     });
   });
@@ -805,6 +1011,8 @@ async function startServer(): Promise<void> {
       allowedLevels: [...ALL_LEVELS],
     };
     const token = signToken(user);
+    const rawSid = createPersistentSession(user);
+    setSessionCookie(req, res, rawSid);
 
     res.status(201).json({ token, user });
   });
@@ -843,6 +1051,8 @@ async function startServer(): Promise<void> {
           displayName: envAdmin.username,
           allowedLevels: [...ALL_LEVELS],
         };
+        const rawSid = createPersistentSession(user);
+        setSessionCookie(req, res, rawSid);
         res.json({ token: signToken(user), user });
         return;
       }
@@ -858,6 +1068,8 @@ async function startServer(): Promise<void> {
           displayName: store.admin.username,
           allowedLevels: [...ALL_LEVELS],
         };
+        const rawSid = createPersistentSession(user);
+        setSessionCookie(req, res, rawSid);
         res.json({ token: signToken(user), user });
         return;
       }
@@ -872,6 +1084,8 @@ async function startServer(): Promise<void> {
         displayName: matchedTeacher.displayName,
         allowedLevels: [...ALL_LEVELS],
       };
+      const rawSid = createPersistentSession(user);
+      setSessionCookie(req, res, rawSid);
       res.json({ token: signToken(user), user });
       return;
     }
@@ -886,12 +1100,25 @@ async function startServer(): Promise<void> {
         displayName: matchedStudent.fullName,
         allowedLevels: [...matchedStudent.allowedLevels],
       };
+      const rawSid = createPersistentSession(user);
+      setSessionCookie(req, res, rawSid);
       res.json({ token: signToken(user), user });
       return;
     }
 
     recordFailedAttempt(clientKey);
     res.status(401).json({ error: 'Invalid login or password.' });
+  });
+
+  app.post('/api/auth/logout', (req: Request, res: Response) => {
+    const rawSid = getSessionCookieToken(req);
+    if (rawSid && !extractBearerToken(req) && !isSafeCookieMutation(req)) {
+      res.status(403).json({ error: 'Invalid request origin' });
+      return;
+    }
+    revokePersistentSession(rawSid);
+    clearSessionCookie(req, res);
+    res.json({ ok: true });
   });
 
   app.get('/api/auth/me', requireAuth, (req: AuthenticatedRequest, res: Response) => {
@@ -1193,6 +1420,7 @@ async function startServer(): Promise<void> {
         return;
       }
       writeAuthStore(store);
+      revokeStudentSessions(studentId);
       const progressPath = getProgressFilePath(studentId);
       if (progressPath && fs.existsSync(progressPath)) {
         try {

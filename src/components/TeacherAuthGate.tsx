@@ -10,6 +10,7 @@ import {
   RefreshCw,
   ShieldCheck,
   User,
+  WifiOff,
 } from 'lucide-react';
 import { CENTER_INFO, Lang } from '../data/centerData';
 import { useAuth } from '../context/AuthContext';
@@ -33,7 +34,17 @@ function getPrefilledLogin(): string {
 }
 
 export function TeacherAuthGate({ lang, onChangeLang }: TeacherAuthGateProps) {
-  const { status, setupAdmin, login, refreshStatus } = useAuth();
+  const {
+    status,
+    retrying,
+    canContinueOffline,
+    offlineCachedUser,
+    setupAdmin,
+    login,
+    refreshStatus,
+    openManualLogin,
+    continueOffline,
+  } = useAuth();
 
   const [username, setUsername] = useState(getPrefilledLogin);
   const [password, setPassword] = useState('');
@@ -98,6 +109,14 @@ export function TeacherAuthGate({ lang, onChangeLang }: TeacherAuthGateProps) {
     setSubmitting(false);
 
     if (!result.ok) {
+      if (result.error === '__network__') {
+        setErrorMsg(
+          lang === 'ru'
+            ? 'Нет связи с сервером входа. Проверьте интернет и нажмите ещё раз.'
+            : 'Кіру серверімен байланыс жоқ. Интернетті тексеріп қайта басыңыз.'
+        );
+        return;
+      }
       setErrorMsg(
         lang === 'ru'
           ? 'Неверный логин или пароль. Проверьте данные и попробуйте снова.'
@@ -186,27 +205,64 @@ export function TeacherAuthGate({ lang, onChangeLang }: TeacherAuthGateProps) {
             {status === 'offline_error' && (
               <>
                 <div className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-semibold text-[#B45309]">
-                  <Lock className="h-3.5 w-3.5" />
+                  <WifiOff className="h-3.5 w-3.5" />
                   {lang === 'ru' ? 'Требуется подключение' : 'Қосылу қажет'}
                 </div>
                 <h1 className="mt-4 font-serif text-2xl font-bold text-[#0D2B4E]">
                   {lang === 'ru'
-                    ? 'Нет связи с сервером входа'
-                    : 'Кіру серверімен байланыс жоқ'}
+                    ? 'Нет связи с сервером авторизации'
+                    : 'Авторизация серверімен байланыс жоқ'}
                 </h1>
                 <p className="mt-2 text-sm leading-relaxed text-slate-600">
                   {lang === 'ru'
-                    ? 'Для входа в личный кабинет подключитесь к интернету и нажмите «Повторить».'
-                    : 'Жеке кабинетке кіру үшін интернетке қосылып, «Қайталау» батырмасын басыңыз.'}
+                    ? 'Проверьте подключение к интернету и нажмите «Повторить» или перейдите сразу к форме входа.'
+                    : 'Интернет байланысын тексеріп «Қайталау» батырмасын басыңыз немесе кіру формасына өтіңіз.'}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => void refreshStatus()}
-                  className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0D2B4E] px-5 py-3 text-sm font-semibold text-white hover:bg-[#091E37] cursor-pointer"
-                >
-                  <RefreshCw className="h-4 w-4" />
-                  {lang === 'ru' ? 'Повторить' : 'Қайталау'}
-                </button>
+                <div className="mt-6 flex w-full flex-col gap-2.5">
+                  <button
+                    type="button"
+                    disabled={retrying}
+                    onClick={() => void refreshStatus(true)}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0D2B4E] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#091E37] disabled:opacity-70 cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`h-4 w-4 ${retrying ? 'animate-spin' : ''}`}
+                    />
+                    {retrying
+                      ? lang === 'ru'
+                        ? 'Подключение...'
+                        : 'Қосылуда...'
+                      : lang === 'ru'
+                        ? 'Повторить'
+                        : 'Қайталау'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={retrying}
+                    onClick={openManualLogin}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-[#0D2B4E] transition-colors hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+                  >
+                    <KeyRound className="h-4 w-4 text-[#D97706]" />
+                    {lang === 'ru'
+                      ? 'Войти по логину и паролю'
+                      : 'Логин және құпиясөзбен кіру'}
+                  </button>
+
+                  {canContinueOffline && offlineCachedUser && (
+                    <button
+                      type="button"
+                      disabled={retrying}
+                      onClick={continueOffline}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-2.5 text-sm font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 disabled:opacity-60 cursor-pointer"
+                    >
+                      <User className="h-4 w-4" />
+                      {lang === 'ru'
+                        ? `Продолжить без интернета (${offlineCachedUser.displayName})`
+                        : `Интернетсіз жалғастыру (${offlineCachedUser.displayName})`}
+                    </button>
+                  )}
+                </div>
               </>
             )}
 

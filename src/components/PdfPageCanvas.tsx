@@ -24,6 +24,7 @@ function getSharedPdfDocument(
     .getDocument({
       url: pdfUrl,
       httpHeaders: token ? { Authorization: `Bearer ${token}` } : undefined,
+      withCredentials: true,
       disableAutoFetch: false,
       disableStream: false,
     })
