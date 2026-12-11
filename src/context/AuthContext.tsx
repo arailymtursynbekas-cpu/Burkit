@@ -362,6 +362,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (res.status === 409) {
             await refreshStatus(false);
           }
+          if (res.status === 429) {
+            return { ok: false, error: '__rate_limited__' };
+          }
           if (res.status >= 500) {
             return { ok: false, error: '__network__' };
           }

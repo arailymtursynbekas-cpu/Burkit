@@ -274,10 +274,13 @@ function writeAuthStore(store: AuthStore): void {
 }
 
 function isSetupRequired(store: AuthStore): boolean {
+  if (store.admin !== null) {
+    return false;
+  }
   if (getEnvAdmin()) {
     return false;
   }
-  return store.admin === null;
+  return true;
 }
 
 function isUsernameTaken(
@@ -285,12 +288,15 @@ function isUsernameTaken(
   username: string,
   excludeStudentId?: string
 ): boolean {
-  const envAdmin = getEnvAdmin();
-  if (envAdmin && safeEqualText(username, envAdmin.username)) {
-    return true;
-  }
-  if (store.admin && safeEqualText(username, store.admin.username)) {
-    return true;
+  if (store.admin) {
+    if (safeEqualText(username, store.admin.username)) {
+      return true;
+    }
+  } else {
+    const envAdmin = getEnvAdmin();
+    if (envAdmin && safeEqualText(username, envAdmin.username)) {
+      return true;
+    }
   }
   if (store.teachers.some((t) => safeEqualText(t.username, username))) {
     return true;
@@ -397,6 +403,17 @@ function resolveLiveUser(
   const envAdmin = getEnvAdmin();
 
   if (role === 'admin') {
+    if (store.admin) {
+      if (!safeEqualText(username, store.admin.username)) {
+        return null;
+      }
+      return {
+        username: store.admin.username,
+        role: 'admin',
+        displayName: fallbackDisplayName || store.admin.username,
+        allowedLevels: [...ALL_LEVELS],
+      };
+    }
     if (envAdmin) {
       if (!safeEqualText(username, envAdmin.username)) {
         return null;
@@ -408,15 +425,7 @@ function resolveLiveUser(
         allowedLevels: [...ALL_LEVELS],
       };
     }
-    if (!store.admin || !safeEqualText(username, store.admin.username)) {
-      return null;
-    }
-    return {
-      username: store.admin.username,
-      role: 'admin',
-      displayName: fallbackDisplayName || store.admin.username,
-      allowedLevels: [...ALL_LEVELS],
-    };
+    return null;
   }
 
   if (role === 'teacher') {
@@ -1040,24 +1049,7 @@ async function startServer(): Promise<void> {
     }
 
     const envAdmin = getEnvAdmin();
-    if (envAdmin) {
-      if (
-        safeEqualText(username, envAdmin.username) &&
-        safeEqualText(password, envAdmin.password)
-      ) {
-        clearAttempts(clientKey);
-        const user: SessionUser = {
-          username: envAdmin.username,
-          role: 'admin',
-          displayName: envAdmin.username,
-          allowedLevels: [...ALL_LEVELS],
-        };
-        const rawSid = createPersistentSession(user);
-        setSessionCookie(req, res, rawSid);
-        res.json({ token: signToken(user), user });
-        return;
-      }
-    } else if (store.admin) {
+    if (store.admin) {
       if (
         safeEqualText(username, store.admin.username) &&
         verifyPasswordHash(password, store.admin.passwordHash)
@@ -1067,6 +1059,23 @@ async function startServer(): Promise<void> {
           username: store.admin.username,
           role: 'admin',
           displayName: store.admin.username,
+          allowedLevels: [...ALL_LEVELS],
+        };
+        const rawSid = createPersistentSession(user);
+        setSessionCookie(req, res, rawSid);
+        res.json({ token: signToken(user), user });
+        return;
+      }
+    } else if (envAdmin) {
+      if (
+        safeEqualText(username, envAdmin.username) &&
+        safeEqualText(password, envAdmin.password)
+      ) {
+        clearAttempts(clientKey);
+        const user: SessionUser = {
+          username: envAdmin.username,
+          role: 'admin',
+          displayName: envAdmin.username,
           allowedLevels: [...ALL_LEVELS],
         };
         const rawSid = createPersistentSession(user);

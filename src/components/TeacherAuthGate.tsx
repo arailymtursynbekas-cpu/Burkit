@@ -117,6 +117,14 @@ export function TeacherAuthGate({ lang, onChangeLang }: TeacherAuthGateProps) {
         );
         return;
       }
+      if (result.error === '__rate_limited__') {
+        setErrorMsg(
+          lang === 'ru'
+            ? 'Слишком много неудачных попыток входа. Подождите 15 минут и попробуйте снова.'
+            : 'Қате кіру әрекеттері тым көп. 15 минут күтіп қайта көріңіз.'
+        );
+        return;
+      }
       setErrorMsg(
         lang === 'ru'
           ? 'Неверный логин или пароль. Проверьте данные и попробуйте снова.'
@@ -323,6 +331,9 @@ export function TeacherAuthGate({ lang, onChangeLang }: TeacherAuthGateProps) {
                     id="teacher-username"
                     type="text"
                     autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder={lang === 'ru' ? 'Введите логин' : 'Логинді енгізіңіз'}
@@ -347,6 +358,9 @@ export function TeacherAuthGate({ lang, onChangeLang }: TeacherAuthGateProps) {
                     autoComplete={
                       status === 'setup_required' ? 'new-password' : 'current-password'
                     }
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={lang === 'ru' ? 'Введите пароль' : 'Құпиясөзді енгізіңіз'}
