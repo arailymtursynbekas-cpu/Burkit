@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { Lang } from '../data/centerData';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type ActiveView = 'info' | 'training' | 'level1' | 'level2' | 'level3';
 
@@ -138,8 +139,10 @@ export function Navbar({
           </button>
         </nav>
 
-        {/* Zone 3: Language Switcher (ҚАЗ / РУС) + Primary Educational CTA */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        {/* Zone 3: PWA Install + Language Switcher (ҚАЗ / РУС) + Primary Educational CTA */}
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <PWAInstallButton lang={lang} variant="navbar" />
+
           <div
             role="group"
             aria-label={lang === 'ru' ? 'Выбор языка сайта' : 'Сайт тілін таңдау'}
@@ -263,6 +266,9 @@ export function Navbar({
             >
               {lang === 'ru' ? 'Уровень 3 (114 страниц книги)' : '3-деңгей (114 беттік кітап)'}
             </button>
+            <div className="pt-1.5">
+              <PWAInstallButton lang={lang} variant="drawer" />
+            </div>
           </div>
         </nav>
       )}

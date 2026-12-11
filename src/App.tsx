@@ -13,6 +13,7 @@ import { MentalTrainingTab } from './components/MentalTrainingTab';
 import { Level1BookView } from './components/Level1BookView';
 import { Level2BookView } from './components/Level2BookView';
 import { Level3BookView } from './components/Level3BookView';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   FAQS,
   Lang,
@@ -33,9 +34,26 @@ function loadInitialLang(): Lang {
   return 'ru';
 }
 
+function loadInitialView(): ActiveView {
+  try {
+    const view = new URLSearchParams(window.location.search).get('view');
+    if (
+      view === 'training' ||
+      view === 'level1' ||
+      view === 'level2' ||
+      view === 'level3'
+    ) {
+      return view;
+    }
+  } catch {
+    // ignore
+  }
+  return 'info';
+}
+
 export default function App() {
   const [lang, setLang] = useState<Lang>(loadInitialLang);
-  const [activeView, setActiveView] = useState<ActiveView>('info');
+  const [activeView, setActiveView] = useState<ActiveView>(loadInitialView);
   const [openFaqId, setOpenFaqId] = useState<string>('f1');
 
   useEffect(() => {
@@ -845,6 +863,8 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      <OfflineIndicator lang={lang} />
     </div>
   );
 }
