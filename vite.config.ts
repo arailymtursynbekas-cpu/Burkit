@@ -21,7 +21,7 @@ export default defineConfig(() => {
           description:
             'Учебная платформа по ментальной арифметике: интерактивный абакус, обучение и рабочие тетради 1–3 уровней с автопроверкой без интернета.',
           theme_color: '#0D2B4E',
-          background_color: '#F7F8FA',
+          background_color: '#FFFFFF',
           display: 'standalone',
           orientation: 'any',
           categories: ['education', 'kids'],
