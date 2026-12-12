@@ -29,6 +29,7 @@ interface AuthContextValue {
   user: AuthUser | null;
   token: string | null;
   retrying: boolean;
+  backendUnavailable: boolean;
   isOfflineMode: boolean;
   canContinueOffline: boolean;
   offlineCachedUser: AuthUser | null;
@@ -150,6 +151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // cross-reload persistence is handled by the HttpOnly burkit_session server cookie.
   const [token, setToken] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const [backendUnavailable, setBackendUnavailable] = useState(false);
   const [isOfflineMode, setIsOfflineMode] = useState(false);
   const [offlineCachedUser, setOfflineCachedUser] = useState<AuthUser | null>(readOfflineCachedUser);
 
@@ -179,6 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         let lastErrorOrBadStatus = false;
+        let sawStaticOrMissingBackend = false;
 
         for (let attempt = 0; attempt < RETRY_DELAYS_MS.length; attempt += 1) {
           const delay = RETRY_DELAYS_MS[attempt];
@@ -201,13 +204,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               cache: 'no-store',
             });
 
-            if (!res.ok) {
+            const contentType = res.headers.get('content-type') || '';
+            if (res.status === 404 || res.status === 405 || !contentType.includes('application/json')) {
+              sawStaticOrMissingBackend = true;
               lastErrorOrBadStatus = true;
-              continue;
+              break;
             }
 
-            const contentType = res.headers.get('content-type') || '';
-            if (!contentType.includes('application/json')) {
+            if (!res.ok) {
               lastErrorOrBadStatus = true;
               continue;
             }
@@ -219,6 +223,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               token?: string | null;
             };
 
+            setBackendUnavailable(false);
             setIsOfflineMode(false);
 
             if (data.setupRequired) {
@@ -276,6 +281,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             return;
           }
 
+          setBackendUnavailable(sawStaticOrMissingBackend);
           setStatus('offline_error');
         }
       })().finally(() => {
@@ -353,20 +359,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           },
           body: JSON.stringify({ username, password }),
         });
-        const data = (await res.json().catch(() => ({}))) as {
+        const contentType = res.headers.get('content-type') || '';
+        const isJson = contentType.includes('application/json');
+        const data = (isJson ? await res.json().catch(() => ({})) : {}) as {
           token?: string;
           user?: AuthUser;
           error?: string;
         };
+        if (!isJson || res.status === 404 || res.status === 405 || res.status >= 500) {
+          return { ok: false, error: '__server_unavailable__' };
+        }
         if (!res.ok || !data.token || !data.user) {
           if (res.status === 409) {
             await refreshStatus(false);
           }
           if (res.status === 429) {
             return { ok: false, error: '__rate_limited__' };
-          }
-          if (res.status >= 500) {
-            return { ok: false, error: '__network__' };
           }
           return { ok: false, error: data.error || 'Invalid credentials' };
         }
@@ -375,6 +383,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(normalized);
         saveOfflineCachedUser(normalized);
         setOfflineCachedUser(normalized);
+        setBackendUnavailable(false);
         setIsOfflineMode(false);
         setStatus('authenticated');
         return { ok: true };
@@ -458,6 +467,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         token,
         retrying,
+        backendUnavailable,
         isOfflineMode,
         canContinueOffline: Boolean(offlineCachedUser),
         offlineCachedUser,

@@ -37,6 +37,7 @@ export function TeacherAuthGate({ lang, onChangeLang }: TeacherAuthGateProps) {
   const {
     status,
     retrying,
+    backendUnavailable,
     canContinueOffline,
     offlineCachedUser,
     setupAdmin,
@@ -109,6 +110,14 @@ export function TeacherAuthGate({ lang, onChangeLang }: TeacherAuthGateProps) {
     setSubmitting(false);
 
     if (!result.ok) {
+      if (result.error === '__server_unavailable__') {
+        setErrorMsg(
+          lang === 'ru'
+            ? 'На этом адресе нет серверной части (статический хостинг вроде Netlify не хранит логины и пароли). Откройте основную ссылку приложения.'
+            : 'Бұл мекенжайда сервер бөлігі жоқ (Netlify сияқты статикалық хостинг логин мен құпиясөзді сақтамайды). Негізгі қолданба сілтемесін ашыңыз.'
+        );
+        return;
+      }
       if (result.error === '__network__') {
         setErrorMsg(
           lang === 'ru'
@@ -217,14 +226,22 @@ export function TeacherAuthGate({ lang, onChangeLang }: TeacherAuthGateProps) {
                   {lang === 'ru' ? 'Требуется подключение' : 'Қосылу қажет'}
                 </div>
                 <h1 className="mt-4 font-serif text-2xl font-bold text-[#0D2B4E]">
-                  {lang === 'ru'
-                    ? 'Нет связи с сервером авторизации'
-                    : 'Авторизация серверімен байланыс жоқ'}
+                  {backendUnavailable
+                    ? lang === 'ru'
+                      ? 'Сервер авторизации не запущен на этом адресе'
+                      : 'Бұл мекенжайда авторизация сервері іске қосылмаған'
+                    : lang === 'ru'
+                      ? 'Нет связи с сервером авторизации'
+                      : 'Авторизация серверімен байланыс жоқ'}
                 </h1>
                 <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                  {lang === 'ru'
-                    ? 'Проверьте подключение к интернету и нажмите «Повторить» или перейдите сразу к форме входа.'
-                    : 'Интернет байланысын тексеріп «Қайталау» батырмасын басыңыз немесе кіру формасына өтіңіз.'}
+                  {backendUnavailable
+                    ? lang === 'ru'
+                      ? 'Статический хостинг (например, Netlify) не запускает сервер с логинами, учениками и прогрессом. Откройте ссылку опубликованного приложения с сервером.'
+                      : 'Статикалық хостинг (мысалы, Netlify) логиндер мен оқушылар дерекқорын іске қоспайды. Сервері бар негізгі сілтемені ашыңыз.'
+                    : lang === 'ru'
+                      ? 'Проверьте подключение к интернету и нажмите «Повторить» или перейдите сразу к форме входа.'
+                      : 'Интернет байланысын тексеріп «Қайталау» батырмасын басыңыз немесе кіру формасына өтіңіз.'}
                 </p>
                 <div className="mt-6 flex w-full flex-col gap-2.5">
                   <button
