@@ -1,39 +1,108 @@
 import { useEffect, useRef, useState } from 'react';
-import * as pdfjsLib from 'pdfjs-dist';
-import { Eraser, Highlighter, PenLine, RotateCcw, Undo2 } from 'lucide-react';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { Eraser, Highlighter, PenLine, RefreshCw, RotateCcw, Undo2 } from 'lucide-react';
 import { Lang } from '../data/centerData';
 import { LEVEL1_PDF_URL } from '../data/level1Book';
 import { useAuth } from '../context/AuthContext';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.min.mjs',
+  'pdfjs-dist/legacy/build/pdf.worker.min.mjs',
   import.meta.url
 ).toString();
 
+interface ResolvedBookSource {
+  mode: 'cdn' | 'stream';
+  url: string;
+}
+
+type AuthFetchFn = (input: string, init?: RequestInit) => Promise<Response>;
+
+const cachedAccessMap = new Map<string, Promise<ResolvedBookSource>>();
 const cachedPdfMap = new Map<string, Promise<pdfjsLib.PDFDocumentProxy>>();
+
+async function resolveBookSource(
+  pdfUrl: string,
+  token: string | null,
+  authFetch: AuthFetchFn
+): Promise<ResolvedBookSource> {
+  const match = /^\/api\/books\/(level[123])\/pdf$/.exec(pdfUrl);
+  if (!match) {
+    return { mode: 'stream', url: pdfUrl };
+  }
+
+  const levelId = match[1];
+  const accessCacheKey = `${token ? token.slice(-16) : 'cookie'}:${levelId}`;
+  const existing = cachedAccessMap.get(accessCacheKey);
+  if (existing) return existing;
+
+  const promise = (async (): Promise<ResolvedBookSource> => {
+    const res = await authFetch(`/api/books/${levelId}/access`);
+    if (res.status === 403) {
+      throw new Error('BOOK_ACCESS_DENIED');
+    }
+    if (!res.ok) {
+      throw new Error(`BOOK_ACCESS_HTTP_${res.status}`);
+    }
+    const data = (await res.json()) as { mode?: 'cdn' | 'stream'; url?: string };
+    if (!data.url) {
+      return { mode: 'stream', url: pdfUrl };
+    }
+    return {
+      mode: data.mode === 'cdn' ? 'cdn' : 'stream',
+      url: data.url,
+    };
+  })().catch((err) => {
+    cachedAccessMap.delete(accessCacheKey);
+    throw err;
+  });
+
+  cachedAccessMap.set(accessCacheKey, promise);
+  return promise;
+}
 
 function getSharedPdfDocument(
   pdfUrl: string,
-  token: string | null
+  token: string | null,
+  authFetch: AuthFetchFn
 ): Promise<pdfjsLib.PDFDocumentProxy> {
-  const cacheKey = `${token ? token.slice(-16) : 'anon'}:${pdfUrl}`;
+  const cacheKey = `${token ? token.slice(-16) : 'cookie'}:${pdfUrl}`;
   const existing = cachedPdfMap.get(cacheKey);
   if (existing) return existing;
 
-  const promise = pdfjsLib
-    .getDocument({
-      url: pdfUrl,
+  const promise = (async () => {
+    const source = await resolveBookSource(pdfUrl, token, authFetch);
+    if (source.mode === 'cdn') {
+      // Static CDN URL on Netlify: load directly with native Range streaming and no 302/Authorization conflict
+      return pdfjsLib.getDocument({
+        url: source.url,
+        disableAutoFetch: false,
+        disableStream: false,
+      }).promise;
+    }
+
+    return pdfjsLib.getDocument({
+      url: source.url,
       httpHeaders: token ? { Authorization: `Bearer ${token}` } : undefined,
       withCredentials: true,
       disableAutoFetch: false,
       disableStream: false,
-    })
-    .promise.catch((err) => {
-      cachedPdfMap.delete(cacheKey);
-      throw err;
-    });
+    }).promise;
+  })().catch((err) => {
+    cachedPdfMap.delete(cacheKey);
+    throw err;
+  });
+
   cachedPdfMap.set(cacheKey, promise);
   return promise;
+}
+
+function invalidateBookCache(pdfUrl: string, token: string | null) {
+  const tokenKey = token ? token.slice(-16) : 'cookie';
+  cachedPdfMap.delete(`${tokenKey}:${pdfUrl}`);
+  const match = /^\/api\/books\/(level[123])\/pdf$/.exec(pdfUrl);
+  if (match) {
+    cachedAccessMap.delete(`${tokenKey}:${match[1]}`);
+  }
 }
 
 interface PdfPageCanvasProps {
@@ -78,8 +147,9 @@ export function PdfPageCanvas({
   const [tool, setTool] = useState<'pen' | 'marker' | 'eraser'>(defaultTool);
   const [colorHex, setColorHex] = useState<string>(PEN_COLORS[0].hex);
   const [isDrawing, setIsDrawing] = useState(false);
-  const { token, user } = useAuth();
+  const { token, user, authFetch } = useAuth();
   const [undoStack, setUndoStack] = useState<string[]>([]);
+  const [retryCounter, setRetryCounter] = useState(0);
   const lastPosRef = useRef<{ x: number; y: number } | null>(null);
 
   const storageKey = `${storageKeyPrefix}_${user?.username ?? 'guest'}_p${pageNumber}`;
@@ -96,14 +166,14 @@ export function PdfPageCanvas({
       setLoading(true);
       setErrorMsg(null);
       try {
-        const pdf = await getSharedPdfDocument(pdfUrl, token);
+        const pdf = await getSharedPdfDocument(pdfUrl, token, authFetch);
         if (cancelled) return;
         const page = await pdf.getPage(pageNumber);
         if (cancelled) return;
 
-        const containerWidth = containerRef.current
-          ? Math.min(860, Math.max(320, containerRef.current.clientWidth - 2))
-          : 780;
+        const rawWidth = containerRef.current?.clientWidth ?? 0;
+        const containerWidth =
+          rawWidth > 0 ? Math.min(860, Math.max(280, rawWidth - 2)) : 780;
         const baseViewport = page.getViewport({ scale: 1 });
         const cssScale = containerWidth / baseViewport.width;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -134,12 +204,21 @@ export function PdfPageCanvas({
       } catch (err) {
         if (cancelled) return;
         const name = (err as { name?: string })?.name;
+        const message = (err as { message?: string })?.message;
         if (name === 'RenderingCancelledException') return;
-        setErrorMsg(
-          lang === 'ru'
-            ? 'Не удалось загрузить страницу книги.'
-            : 'Кітап бетін жүктеу мүмкін болмады.'
-        );
+        if (message === 'BOOK_ACCESS_DENIED') {
+          setErrorMsg(
+            lang === 'ru'
+              ? 'Доступ к этому учебнику закрыт для вашего аккаунта.'
+              : 'Бұл оқулыққа сіздің аккаунтыңыз үшін рұқсат жабық.'
+          );
+        } else {
+          setErrorMsg(
+            lang === 'ru'
+              ? 'Не удалось загрузить страницу книги. Проверьте подключение и нажмите «Повторить».'
+              : 'Кітап бетін жүктеу мүмкін болмады. Байланысты тексеріп, «Қайталау» батырмасын басыңыз.'
+          );
+        }
         setLoading(false);
       }
     }
@@ -156,7 +235,7 @@ export function PdfPageCanvas({
         }
       }
     };
-  }, [pageNumber, lang, pdfUrl, token]);
+  }, [pageNumber, lang, pdfUrl, token, authFetch, retryCounter]);
 
   // Initialize & restore drawing overlay when page or dimensions change
   useEffect(() => {
@@ -432,13 +511,24 @@ export function PdfPageCanvas({
         )}
 
         {errorMsg && !loading && (
-          <div className="p-8 text-center text-sm font-medium text-red-700">
-            {errorMsg}
+          <div className="flex flex-col items-center gap-3 p-8 text-center">
+            <p className="text-sm font-medium text-red-700">{errorMsg}</p>
+            <button
+              type="button"
+              onClick={() => {
+                invalidateBookCache(pdfUrl, token);
+                setRetryCounter((c) => c + 1);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-[#0D2B4E] shadow-xs hover:bg-slate-50 cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>{lang === 'ru' ? 'Повторить' : 'Қайталау'}</span>
+            </button>
           </div>
         )}
 
         <div
-          className={`relative mx-auto ${loading ? 'hidden' : 'block'}`}
+          className={`relative mx-auto ${loading || errorMsg ? 'hidden' : 'block'}`}
           style={{ width: `${canvasDims.w}px`, maxWidth: '100%' }}
         >
           <canvas

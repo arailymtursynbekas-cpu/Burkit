@@ -82,7 +82,7 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,svg,woff,woff2,mjs}'],
           globIgnores: ['**/4____fe436829.pdf'],
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /\.pdf$/i],
           runtimeCaching: [
             {
               urlPattern: ({url}) => url.pathname.startsWith('/api/'),

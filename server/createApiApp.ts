@@ -1365,6 +1365,37 @@ export function createApiApp(options: CreateApiAppOptions): express.Express {
     })
   );
 
+  // Authenticated, per-level textbook PDF access metadata route (avoids 302 redirects on mobile SW/CDN)
+  app.get('/api/books/:levelId/access', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    const levelId = req.params.levelId;
+    if (levelId !== 'level1' && levelId !== 'level2' && levelId !== 'level3') {
+      res.status(404).json({ error: 'Book not found.' });
+      return;
+    }
+
+    const user = req.user!;
+    if (!user.allowedLevels.includes(levelId)) {
+      res.status(403).json({ error: 'Access to this textbook is restricted.' });
+      return;
+    }
+
+    const fileName = BOOK_PDF_FILES[levelId];
+    res.setHeader('Cache-Control', 'private, no-store');
+
+    if (pdfMode === 'netlify-redirect') {
+      res.json({
+        mode: 'cdn',
+        url: `/assets/aistudio/${fileName}`,
+      });
+      return;
+    }
+
+    res.json({
+      mode: 'stream',
+      url: `/api/books/${levelId}/pdf`,
+    });
+  });
+
   // Authenticated, per-level textbook PDF access route
   app.get('/api/books/:levelId/pdf', requireAuth, (req: AuthenticatedRequest, res: Response) => {
     const levelId = req.params.levelId;
