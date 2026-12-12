@@ -314,7 +314,20 @@ export function createFsStorage(storeDir: string): StorageBackend {
 }
 
 export function createNetlifyBlobsStorage(storeName = 'burkit-data'): StorageBackend {
-  const getBlobStore = () => getStore({ name: storeName, consistency: 'strong' });
+  const runWithStore = async <T>(
+    op: (store: ReturnType<typeof getStore>) => Promise<T>
+  ): Promise<T> => {
+    try {
+      const strongStore = getStore({ name: storeName, consistency: 'strong' });
+      return await op(strongStore);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'BlobsConsistencyError') {
+        const eventualStore = getStore({ name: storeName, consistency: 'eventual' });
+        return await op(eventualStore);
+      }
+      throw err;
+    }
+  };
 
   const getProgressKey = (ownerKey: string): string | null => {
     if (!OWNER_KEY_REGEX.test(ownerKey)) {
@@ -325,65 +338,42 @@ export function createNetlifyBlobsStorage(storeName = 'burkit-data'): StorageBac
 
   return {
     async readAuthStore() {
-      try {
-        const store = getBlobStore();
-        const data = await store.get('auth-store', { type: 'json' });
-        return normalizeAuthStore(data);
-      } catch {
-        return { admin: null, teachers: [], students: [] };
-      }
+      const data = await runWithStore((store) => store.get('auth-store', { type: 'json' }));
+      return normalizeAuthStore(data);
     },
 
     async writeAuthStore(nextStore) {
-      const store = getBlobStore();
-      await store.setJSON('auth-store', nextStore);
+      await runWithStore((store) => store.setJSON('auth-store', nextStore));
     },
 
     async readSessionsStore() {
-      try {
-        const store = getBlobStore();
-        const data = await store.get('sessions', { type: 'json' });
-        return normalizeSessions(data);
-      } catch {
-        return [];
-      }
+      const data = await runWithStore((store) => store.get('sessions', { type: 'json' }));
+      return normalizeSessions(data);
     },
 
     async writeSessionsStore(sessions) {
       const now = Date.now();
       const active = sessions.filter((s) => s.expiresAt > now).slice(-500);
-      const store = getBlobStore();
-      await store.setJSON('sessions', active);
+      await runWithStore((store) => store.setJSON('sessions', active));
     },
 
     async readProgressDoc(ownerKey) {
       const key = getProgressKey(ownerKey);
       if (!key) return normalizeProgressDoc(ownerKey, null);
-      try {
-        const store = getBlobStore();
-        const data = await store.get(key, { type: 'json' });
-        return normalizeProgressDoc(ownerKey, data);
-      } catch {
-        return normalizeProgressDoc(ownerKey, null);
-      }
+      const data = await runWithStore((store) => store.get(key, { type: 'json' }));
+      return normalizeProgressDoc(ownerKey, data);
     },
 
     async writeProgressDoc(ownerKey, doc) {
       const key = getProgressKey(ownerKey);
       if (!key) return;
-      const store = getBlobStore();
-      await store.setJSON(key, doc);
+      await runWithStore((store) => store.setJSON(key, doc));
     },
 
     async deleteProgressDoc(ownerKey) {
       const key = getProgressKey(ownerKey);
       if (!key) return;
-      try {
-        const store = getBlobStore();
-        await store.delete(key);
-      } catch {
-        // ignore
-      }
+      await runWithStore((store) => store.delete(key));
     },
   };
 }

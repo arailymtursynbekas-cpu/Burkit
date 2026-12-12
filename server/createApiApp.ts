@@ -44,6 +44,7 @@ export interface CreateApiAppOptions {
   storage: StorageBackend;
   pdfMode: 'fs' | 'netlify-redirect';
   assetsDir?: string;
+  isNetlify?: boolean;
 }
 
 const TOKEN_TTL_SECONDS = 60 * 60 * 12;
@@ -212,14 +213,13 @@ function isHttpsRequest(req: Request): boolean {
   return Boolean(req.secure || forwardedProto === 'https');
 }
 
-function shouldUsePartitionedSameSiteNone(req: Request): boolean {
+function shouldUsePartitionedSameSiteNone(req: Request, isNetlify?: boolean): boolean {
   const secFetchDest = req.get('sec-fetch-dest');
   if (secFetchDest === 'iframe') return true;
-  const isNetlify = Boolean(process.env.NETLIFY || process.env.CONTEXT);
   return !isNetlify;
 }
 
-function setSessionCookie(req: Request, res: Response, rawSid: string): void {
+function setSessionCookie(req: Request, res: Response, rawSid: string, isNetlify?: boolean): void {
   const parts = [
     `${SESSION_COOKIE_NAME}=${rawSid}`,
     'Path=/',
@@ -227,7 +227,7 @@ function setSessionCookie(req: Request, res: Response, rawSid: string): void {
     'HttpOnly',
   ];
   if (isHttpsRequest(req)) {
-    if (shouldUsePartitionedSameSiteNone(req)) {
+    if (shouldUsePartitionedSameSiteNone(req, isNetlify)) {
       parts.push('Secure', 'SameSite=None', 'Partitioned');
     } else {
       parts.push('Secure', 'SameSite=Lax');
@@ -238,7 +238,7 @@ function setSessionCookie(req: Request, res: Response, rawSid: string): void {
   res.append('Set-Cookie', parts.join('; '));
 }
 
-function clearSessionCookie(req: Request, res: Response): void {
+function clearSessionCookie(req: Request, res: Response, isNetlify?: boolean): void {
   const parts = [
     `${SESSION_COOKIE_NAME}=`,
     'Path=/',
@@ -247,7 +247,7 @@ function clearSessionCookie(req: Request, res: Response): void {
     'HttpOnly',
   ];
   if (isHttpsRequest(req)) {
-    if (shouldUsePartitionedSameSiteNone(req)) {
+    if (shouldUsePartitionedSameSiteNone(req, isNetlify)) {
       parts.push('Secure', 'SameSite=None', 'Partitioned');
     } else {
       parts.push('Secure', 'SameSite=Lax');
@@ -528,7 +528,7 @@ const asyncHandler =
   };
 
 export function createApiApp(options: CreateApiAppOptions): express.Express {
-  const { storage, pdfMode, assetsDir } = options;
+  const { storage, pdfMode, assetsDir, isNetlify } = options;
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '512kb' }));
@@ -813,7 +813,7 @@ export function createApiApp(options: CreateApiAppOptions): express.Express {
       };
       const token = signToken(user);
       const rawSid = await createPersistentSession(user);
-      setSessionCookie(req, res, rawSid);
+      setSessionCookie(req, res, rawSid, isNetlify);
 
       res.status(201).json({ token, user });
     })
@@ -856,7 +856,7 @@ export function createApiApp(options: CreateApiAppOptions): express.Express {
             allowedLevels: [...ALL_LEVELS],
           };
           const rawSid = await createPersistentSession(user);
-          setSessionCookie(req, res, rawSid);
+          setSessionCookie(req, res, rawSid, isNetlify);
           res.json({ token: signToken(user), user });
           return;
         }
@@ -873,7 +873,7 @@ export function createApiApp(options: CreateApiAppOptions): express.Express {
             allowedLevels: [...ALL_LEVELS],
           };
           const rawSid = await createPersistentSession(user);
-          setSessionCookie(req, res, rawSid);
+          setSessionCookie(req, res, rawSid, isNetlify);
           res.json({ token: signToken(user), user });
           return;
         }
@@ -889,7 +889,7 @@ export function createApiApp(options: CreateApiAppOptions): express.Express {
           allowedLevels: [...ALL_LEVELS],
         };
         const rawSid = await createPersistentSession(user);
-        setSessionCookie(req, res, rawSid);
+        setSessionCookie(req, res, rawSid, isNetlify);
         res.json({ token: signToken(user), user });
         return;
       }
@@ -905,7 +905,7 @@ export function createApiApp(options: CreateApiAppOptions): express.Express {
           allowedLevels: [...matchedStudent.allowedLevels],
         };
         const rawSid = await createPersistentSession(user);
-        setSessionCookie(req, res, rawSid);
+        setSessionCookie(req, res, rawSid, isNetlify);
         res.json({ token: signToken(user), user });
         return;
       }
@@ -924,7 +924,7 @@ export function createApiApp(options: CreateApiAppOptions): express.Express {
         return;
       }
       await revokePersistentSession(rawSid);
-      clearSessionCookie(req, res);
+      clearSessionCookie(req, res, isNetlify);
       res.json({ ok: true });
     })
   );
